@@ -5,6 +5,8 @@ SSAFY 사이드프로젝트 그룹 12월 자체 앱 후보. 12/9(수) 아이디�
 
 ## 현재 상태 (v0.4, 단일 파일)
 - `index.html` 하나에 HTML/CSS/JS 전부. 빌드 없음, 브라우저로 바로 열림.
+- `app.html`: 폰 앱용 화면(하단 탭바·2열 카드·안내 문구 없음). `index.html`을 바탕으로 만든 복사본이라 로직을 고치면 둘 다 반영해야 함.
+- `demo.html`: 발표용. 아이폰 프레임 안에 `app.html`을 iframe으로 띄움. 로컬 파일로 열면 iframe이 막힐 수 있어 `python -m http.server 5173`으로 여는 게 안전.
 - 저장: localStorage (`openrun-v1` 게임 상태, `openrun-img` 사용자가 넣은 사진). 서버 없음.
 
 ## 구현된 것

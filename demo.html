@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오픈런 클럽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 발표 무대 위에 놓인 폰 한 대
+   IDEA: 진열대 조명 아래 폰 목업, 화면 속 앱은 실제로 동작
+   PICTURE: 실물 크기 폰 프레임 안에 app.html
+   COLOUR/TYPE: 먹색 무대 + 주홍 포인트, Black Han Sans
+   LAYOUT: 넓은 화면은 소개 + 폰, 폰으로 열면 앱만 전체 화면 */
+:root{color-scheme:light dark;--stage:light-dark(#e9e3d8,#0f0e12);--ink:light-dark(#1b1820,#f1ece3);--mute:light-dark(#6f6876,#a49cab);--hot:#ff4d2e;--scr:light-dark(#f4efe6,#121016)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 90% at 70% 30%,color-mix(in srgb,var(--hot) 10%,var(--stage)),var(--stage) 60%);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow:hidden}
+.stage{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(32px,6vw,96px);padding:20px}
+.intro{max-width:360px}
+.intro h1{font:400 clamp(40px,5vw,60px)/1.05 "Black Han Sans",sans-serif;margin:0 0 14px;letter-spacing:-.5px}
+.intro h1 b{color:var(--hot)}
+.intro p{margin:0 0 10px;color:var(--mute);font-size:17px}
+.intro ul{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px;font-weight:600}
+.intro li{display:flex;gap:10px;align-items:baseline}.intro li b{font:400 22px "Black Han Sans",sans-serif;color:var(--hot);min-width:2.6em}
+.fit{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k));flex:none}
+.phone{--w:425px;--h:884px;width:var(--w);height:var(--h);transform:scale(var(--k));transform-origin:0 0;position:relative;border-radius:66px;padding:16px;
+  background:linear-gradient(145deg,#3a3a3f,#141416 40%,#2a2a2e);box-shadow:0 0 0 2px #55555b inset,0 40px 80px -20px rgba(0,0,0,.55),0 10px 30px rgba(0,0,0,.25)}
+.phone::before,.phone::after{content:"";position:absolute;width:4px;border-radius:2px;background:#2a2a2e}
+.phone::before{left:-3px;top:180px;height:64px;box-shadow:0 84px 0 #2a2a2e}.phone::after{right:-3px;top:230px;height:96px}
+.screen{position:relative;width:393px;height:852px;border-radius:52px;overflow:hidden;background:var(--scr)}
+.bar{position:absolute;inset:0 0 auto;height:54px;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:6px 34px 0 46px;font:600 16px system-ui,sans-serif;color:var(--ink);pointer-events:none}
+.bar svg{height:13px;fill:currentColor}.bar .ic{display:flex;gap:6px;align-items:center}
+.island{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:3}
+iframe{position:absolute;left:0;right:0;top:54px;bottom:0;width:100%;height:calc(100% - 54px);border:0;background:var(--scr)}
+.home{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:var(--ink);opacity:.85;z-index:3;pointer-events:none}
+@media (max-width:900px){.intro{display:none}}
+/* 진짜 폰으로 열면 프레임 없이 앱만 */
+@media (max-width:520px){body{overflow:auto}.stage{padding:0;display:block}.fit{width:100%;height:100%}.phone{transform:none;width:100%;height:100%;border-radius:0;padding:0;background:none;box-shadow:none}.phone::before,.phone::after,.bar,.island,.home{display:none}.screen{width:100%;height:100%;border-radius:0}iframe{top:0;height:100%}}
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="intro">
+    <h1>오픈런<b>.</b>클럽</h1>
+    <p>한정판 오픈런·웨이팅·추첨을 게임으로. 얻은 물건은 리셀해서 더 비싼 걸 노려요.</p>
+    <ul>
+      <li><b>129</b>실제 한정판 · 12개 카테고리</li>
+      <li><b>1분</b>마다 새 드롭 오픈</li>
+      <li><b>5초</b>연습 버튼으로 바로 체험</li>
+    </ul>
+  </section>
+  <div class="fit" id="fit">
+    <div class="phone" id="phone">
+      <div class="screen">
+        <div class="bar"><span id="clock">9:41</span><span class="ic">
+          <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+          <svg viewBox="0 0 16 12"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7A6.4 6.4 0 0 1 12.5 7l-1.4 1.4a4.4 4.4 0 0 0-6.2 0zM1.2 4.6a9.6 9.6 0 0 1 13.6 0l-1.4 1.4a7.6 7.6 0 0 0-10.8 0z"/></svg>
+          <svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><path d="M25 4.5v4a2 2 0 0 0 0-4z" opacity=".45"/></svg>
+        </span></div>
+        <div class="island"></div>
+        <iframe src="app.html" title="오픈런 클럽 앱"></iframe>
+        <div class="home"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+{
+  const fit=()=>{const k=Math.min(1,(innerHeight-40)/884,(innerWidth-40)/425);document.getElementById('fit').style.setProperty('--k',k);document.getElementById('phone').style.setProperty('--k',k)};
+  const fitEl=document.getElementById('fit');fitEl.style.setProperty('--w','425px');fitEl.style.setProperty('--h','884px');
+  addEventListener('resize',fit);fit();
+  const tick=()=>{const d=new Date();document.getElementById('clock').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+  tick();setInterval(tick,10000);
+}
+</script>
+</body>
+</html>

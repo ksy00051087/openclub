@@ -18,12 +18,6 @@
 html,body{height:100%}
 body{margin:0;background:radial-gradient(120% 90% at 70% 30%,color-mix(in srgb,var(--hot) 10%,var(--stage)),var(--stage) 60%);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow:hidden}
 .stage{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(32px,6vw,96px);padding:20px}
-.intro{max-width:360px}
-.intro h1{font:400 clamp(40px,5vw,60px)/1.05 "Black Han Sans",sans-serif;margin:0 0 14px;letter-spacing:-.5px}
-.intro h1 b{color:var(--hot)}
-.intro p{margin:0 0 10px;color:var(--mute);font-size:17px}
-.intro ul{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px;font-weight:600}
-.intro li{display:flex;gap:10px;align-items:baseline}.intro li b{font:400 22px "Black Han Sans",sans-serif;color:var(--hot);min-width:2.6em}
 .fit{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k));flex:none}
 .phone{--w:425px;--h:884px;width:var(--w);height:var(--h);transform:scale(var(--k));transform-origin:0 0;position:relative;border-radius:66px;padding:16px;
   background:linear-gradient(145deg,#3a3a3f,#141416 40%,#2a2a2e);box-shadow:0 0 0 2px #55555b inset,0 40px 80px -20px rgba(0,0,0,.55),0 10px 30px rgba(0,0,0,.25)}
@@ -35,22 +29,12 @@ body{margin:0;background:radial-gradient(120% 90% at 70% 30%,color-mix(in srgb,v
 .island{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:3}
 iframe{position:absolute;left:0;right:0;top:54px;bottom:0;width:100%;height:calc(100% - 54px);border:0;background:var(--scr)}
 .home{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:var(--ink);opacity:.85;z-index:3;pointer-events:none}
-@media (max-width:900px){.intro{display:none}}
-/* 진짜 폰으로 열면 프레임 없이 앱만 */
+@media (max-width:900px){/* 진짜 폰으로 열면 프레임 없이 앱만 */
 @media (max-width:520px){body{overflow:auto}.stage{padding:0;display:block}.fit{width:100%;height:100%}.phone{transform:none;width:100%;height:100%;border-radius:0;padding:0;background:none;box-shadow:none}.phone::before,.phone::after,.bar,.island,.home{display:none}.screen{width:100%;height:100%;border-radius:0}iframe{top:0;height:100%}}
 </style>
 </head>
 <body>
 <main class="stage">
-  <section class="intro">
-    <h1>오픈런<b>.</b>클럽</h1>
-    <p>한정판 오픈런·웨이팅·추첨을 게임으로. 얻은 물건은 리셀해서 더 비싼 걸 노려요.</p>
-    <ul>
-      <li><b>129</b>실제 한정판 · 12개 카테고리</li>
-      <li><b>1분</b>마다 새 드롭 오픈</li>
-      <li><b>5초</b>연습 버튼으로 바로 체험</li>
-    </ul>
-  </section>
   <div class="fit" id="fit">
     <div class="phone" id="phone">
       <div class="screen">

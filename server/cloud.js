@@ -5,6 +5,7 @@
 // Supabase SQL 편집기에서 한 번 실행:
 //   create table if not exists openrun_kv (k text primary key, v jsonb not null, t timestamptz not null default now());
 //   alter table openrun_kv enable row level security;   -- 정책 없음 = 공개 키로는 접근 불가, 비밀 키만 가능
+//   grant select, insert, update, delete on table public.openrun_kv to service_role;  -- 새 프로젝트는 이게 없으면 403(42501)
 const TABLE='openrun_kv';
 
 export function cloud(url=process.env.SUPABASE_URL,key=process.env.SUPABASE_KEY,{log=console.log}={}){

@@ -42,6 +42,7 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 - 판매 정산가 = 시세 × 0.94. 먹거리는 3시간 뒤 가치 0. 시작 300,000P, 출석 +100,000P/일(한국 날짜)
 
 ## 배포
+- 운영 중: https://openrun-club.onrender.com (Render 무료, 15분 미사용 시 잠들고 첫 접속에 30~60초 깨어남)
 - 서버: `Dockerfile` 또는 `render.yaml`(Render 무료 — 디스크 없음, 재배포 시 데이터 초기화). 배포 후 `config.js`에 주소를 넣으면 GitHub Pages 화면도 서버에 붙는다
 - 계정 만들기·로그인은 사용자가 직접
 

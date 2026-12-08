@@ -103,7 +103,13 @@ export async function pickServer(){
   if(q!==null){if(q)localStorage.setItem(KEY+'-server',q);else localStorage.removeItem(KEY+'-server')}
   const cands=[localStorage.getItem(KEY+'-server'),window.OPENRUN_SERVER,location.protocol.startsWith('http')?location.origin:null].filter(Boolean);
   for(const c of [...new Set(cands)]){
-    try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),2500);const r=await fetch(c.replace(/\/$/,'')+'/api/hello',{signal:ctl.signal});if(r.ok&&(await r.json()).app==='openrun')return c}catch(e){}
+    // 설정된 서버는 무료 호스팅이 잠들어 있을 수 있어 최대 70초 기다린다 (깨우는 중 안내 표시)
+    const far=c===window.OPENRUN_SERVER||c===localStorage.getItem(KEY+'-server'),wait=far?70000:2500;
+    let note=null;const tm=far&&setTimeout(()=>{note=document.createElement('div');note.className='wake';note.innerHTML='<b>서버 깨우는 중…</b><span>무료 서버라 잠들어 있었어요. 최대 1분 걸려요</span><button>오프라인으로 하기</button>';
+      note.querySelector('button').onclick=()=>ctl.abort();document.body.append(note)},2000);
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),wait);
+    try{const r=await fetch(c.replace(/\/$/,'')+'/api/hello',{signal:ctl.signal});if(r.ok&&(await r.json()).app==='openrun')return c}catch(e){}
+    finally{clearTimeout(to);clearTimeout(tm);note?.remove()}
   }
   return null;
 }

@@ -270,3 +270,9 @@ h2.sec button{font-size:13px;color:var(--mute);font-weight:700}
 @media (min-width:900px){.toast{bottom:24px}}
 .skel{height:200px;border-radius:var(--r);background:linear-gradient(90deg,var(--sunk),var(--card),var(--sunk));background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
+/* 서버 깨우는 중 안내 */
+.wake{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg,#111);color:var(--ink);text-align:center;padding:24px}
+.wake b{font-size:20px}.wake span{opacity:.7;font-size:14px}
+.wake b::before{content:'';display:block;width:34px;height:34px;margin:0 auto 14px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wk 0.8s linear infinite}
+.wake button{margin-top:10px;padding:8px 14px;border-radius:999px;border:1px solid currentColor;background:none;color:inherit;font:inherit;font-size:13px;opacity:.8}
+@keyframes wk{to{transform:rotate(360deg)}}

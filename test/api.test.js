@@ -55,7 +55,9 @@ test('선착순 연습: 입장 → 결제 → 판매 → 랭킹', async()=>{
   const tk=e.j.result;assert.ok(tk.pos>=1);
   await sleep(Math.max(0,tk.front-Date.now())+50);
   const pay=await op(A,'fcfsPay');assert.equal(pay.status,200);
-  if(pay.j.result.ok){assert.equal(pay.j.state.inv.length,1);assert.equal(pay.j.state.coins,300000-it.price)}
+  if(pay.j.result.ok){assert.equal(pay.j.state.inv.length,1);
+    const {ACH}=await import('../js/rules.js'),bonus=Object.keys(pay.j.state.ach).reduce((a,id)=>a+ACH.find(x=>x[0]===id)[5],0);
+    assert.equal(pay.j.state.coins,300000-it.price+bonus)}
   // 판매
   if(pay.j.result.ok){const u=pay.j.state.inv[0].u;const s=await op(A,'sell',{u});assert.equal(s.status,200);assert.equal(s.j.state.inv.length,0)}
   const rank=await call('/api/rank');assert.ok(rank.j.rank.some(r=>r.nick==='빠른손'));
@@ -102,4 +104,15 @@ test('물물교환 API: 제안 → 수락 → 보관함 교체, 거절·취소',
   // 나 자신, 없는 상대
   assert.equal((await op(A,'tradePropose',{to:'교환A',give:[sa.inv[0].u],get:[sa.inv[0].u]})).status,400);
   assert.equal((await op(A,'tradePropose',{to:'없는사람',give:[sa.inv[0].u],get:[1]})).status,400);
+});
+
+test('관심·미션·시즌·명예의 전당·푸시 키 API', async()=>{
+  const t=(await call('/api/join',{nick:'미션왕'})).j.token;
+  const w=await op(t,'watch',{id:IT[0].id,on:true});assert.equal(w.status,200);assert.equal(w.j.state.watch[IT[0].id],1);
+  assert.equal((await op(t,'claim',{id:'m_drops'})).status,400);
+  const st=(await call('/api/state',null,t)).j.state;assert.ok(st.season&&st.season.id>0);
+  const rk=await call('/api/rank');assert.ok(rk.j.rank.every(r=>typeof r.season==='number'));
+  assert.ok(Array.isArray((await call('/api/hall')).j.hall));
+  assert.equal(Buffer.from((await call('/api/push/key')).j.key,'base64url').length,65);
+  assert.equal((await call('/api/push/sub',{sub:{endpoint:'http://evil'}},t)).status,400);
 });

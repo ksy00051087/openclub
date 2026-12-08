@@ -1,11 +1,12 @@
 // 게임 규칙. 상태 객체 S를 바꾸고 결과를 돌려준다. 브라우저(오프라인 모드)와 서버가 같이 쓴다.
 // ctx: 멀티플레이 정보 {realAhead: 나보다 먼저 누른 실제 플레이어 수, minPos: 그들 중 가장 뒤 번호표, realWon: 이 사이즈를 이미 산 실제 플레이어 수}
-import {BY,IT,openAt,winLen,dropKey,crowd,applicants,stockOf,raffleChance,sizeShare,fasterShare,drain,mkt,ask,bid,expired,
+import {BY,IT,CATS,openAt,winLen,dropKey,crowd,applicants,stockOf,raffleChance,sizeShare,fasterShare,drain,mkt,ask,bid,expired,
   WIN,RWIN,ANN,PAYWIN,worth,won,sizes,hs} from './core.js';
 
 export const START=300000,DAILY=100000;
 export function newState(nick=''){return {v:2,nick,coins:START,day:'',inv:[],raf:[],prac:{},seq:0,dex:{},log:[],tk:null,
-  st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0,trades:0}}}
+  st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0,trades:0,buys:0,fails:0,failRun:0,maxFail:0,react:0,streak:0},
+  watch:{},ach:{},today:null,season:null,seasons:[]}}
 const dayOf=t=>{const d=new Date(t+9*36e5);return d.toISOString().slice(0,10)}; // 한국 날짜
 export class GameError extends Error{}
 const fail=m=>{throw new GameError(m)};
@@ -15,10 +16,11 @@ function itemOf(id){const it=BY[id];if(!it)fail('없는 제품이에요');return
 function sizeOf(it,sz){const L=sizes(it);if(!L.includes(sz))fail('사이즈를 골라주세요');return sz}
 
 // 출석 보너스 (하루 1번)
-export function daily(S,now){const d=dayOf(now);if(S.day===d)return 0;const first=!S.day;S.day=d;if(first)return 0;S.coins+=DAILY;note(S,'bonus','출석 보너스',`+${won(DAILY)}P`,null,now);return DAILY}
+export function daily(S,now){const d=dayOf(now);if(S.day===d)return 0;const first=!S.day,prev=S.day;S.day=d;
+  S.st.streak=prev&&dayOf(now-864e5)===prev?(S.st.streak||0)+1:1;if(first)return 0;S.coins+=DAILY;note(S,'bonus','출석 보너스',`+${won(DAILY)}P`,null,now);return DAILY}
 
 // 연습 드롭: 5초 뒤 열리는 나만의 회차
-export function practice(S,id,now){const it=itemOf(id);S.prac[id]=now+5000;return S.prac[id]}
+export function practice(S,id,now){const it=itemOf(id);S.prac[id]=now+5000;bump(S,'prac',now);void it;return S.prac[id]}
 
 // ---------- 선착순 ----------
 // 오픈 후 누른 시각(반응 속도)으로 번호표를 받는다
@@ -37,12 +39,16 @@ export function fcfsEnter(S,id,sz,now,ctx={}){
   const left=Math.max(0,Math.round((stock-ahead*conv-(ctx.realWon||0))*100)/100);
   const dur=3500+Math.min(13000,Math.sqrt(ahead)*240);  // 대기열 연출 시간
   S.tk={key:dropKey(it,t),id,sz,t,react:d,pos:ahead+1,total:N,stock,conv,left,dur,at:now,front:now+dur,drain:drain(it,sz),done:false,prac};
-  S.st.drops++;
+  S.st.drops++;bump(S,'drops',now);if(!S.st.react||d<S.st.react)S.st.react=d;
   return S.tk;
 }
 // 차례가 오면 남은 재고가 일정 속도로 줄어든다. 결제 버튼을 누른 순간 남아 있으면 성공
 export const tkLeft=(tk,now)=>now<tk.front?Math.max(0,tk.left):Math.max(0,tk.left-tk.drain*(now-tk.front)/1000);
-export function fcfsPay(S,now){
+export function fcfsPay(S,now){const r=payInner(S,now),st=S.st;
+  if(r.ok){st.failRun=0;bump(S,'wins',now)}else{st.fails=(st.fails||0)+1;st.failRun=(st.failRun||0)+1;st.maxFail=Math.max(st.maxFail||0,st.failRun)}
+  return r;
+}
+function payInner(S,now){
   const tk=S.tk;if(!tk||tk.done)fail('진행 중인 대기열이 없어요');
   if(now<tk.front-300)fail('아직 차례가 아니에요');
   const it=BY[tk.id];tk.done=true;
@@ -65,7 +71,7 @@ export function raffleEnter(S,id,sz,now){
   if(S.coins-pending<it.price)fail(`당첨 시 결제할 포인트가 부족해요 (응모 중인 금액 ${won(pending)}P 포함)`);
   const prac=S.prac[id]===t,ann=prac?t+winLen(it)+3000:t+winLen(it)+ANN;
   const r={key,id,sz,t,at:now,ann,ch:raffleChance(it,t,sz),app:applicants(it,t),st:'wait',prac};
-  S.raf.push(r);S.st.raffles++;
+  S.raf.push(r);S.st.raffles++;bump(S,'raffles',now);
   return r;
 }
 // 발표 시각이 지난 응모를 정산. roll(r)로 난수를 바꿔 끼울 수 있다(서버)
@@ -90,13 +96,14 @@ export function buy(S,id,sz,now){
   const it=itemOf(id);sizeOf(it,sz);const p=ask(it,now,sz);
   if(S.coins<p)fail(`포인트가 ${won(p-S.coins)}P 부족해요`);
   S.coins-=p;const o={u:++S.seq,id,sz,s:1+Math.floor(Math.random()*it.stock),paid:p,t:now,via:'리셀'};addInv(S,o);
+  S.st.buys=(S.st.buys||0)+1;bump(S,'buys',now);
   return {price:p,item:o};
 }
 export function sell(S,u,now){
   const k=S.inv.findIndex(o=>o.u===u);if(k<0)fail('이미 판매했거나 없는 물건이에요');
   const o=S.inv[k],it=BY[o.id],p=expired(o,it,now)?0:bid(it,now,o.sz);
   S.inv.splice(k,1);S.coins+=p;
-  if(p){S.st.sold++;S.st.profit+=p-o.paid;S.st.best=Math.max(S.st.best,p-o.paid)}
+  if(p){S.st.sold++;bump(S,'sold',now);S.st.profit+=p-o.paid;S.st.best=Math.max(S.st.best,p-o.paid)}
   return {price:p,item:o};
 }
 export {worth};
@@ -132,10 +139,76 @@ export function tradeSwap(SA,SB,tr,now){
   const move=(F,T,L)=>{for(const x of L){const k=F.inv.findIndex(o=>o.u===x.u),o=F.inv.splice(k,1)[0],it=BY[o.id];
     addInv(T,{u:++T.seq,id:o.id,sz:o.sz,s:o.s,paid:expired(o,it,now)?0:bid(it,now,o.sz),t:it.cat==='food'?o.t:now,via:'교환'})}};
   move(SA,SB,tr.give);move(SB,SA,tr.get);tr.st='done';tr.end=now;
-  for(const S of [SA,SB])S.st.trades=(S.st.trades||0)+1;
+  for(const S of [SA,SB]){S.st.trades=(S.st.trades||0)+1;bump(S,'trades',now)}
   note(SA,'trade','교환 성사!',`${tr.to}님이 수락했어요 · ${tr.get.map(o=>BY[o.id].n).join(', ')} 받음`,tr.get[0].id,now);
   note(SB,'trade','교환 완료',`${tr.from}님에게서 ${tr.give.map(o=>BY[o.id].n).join(', ')} 받음`,tr.give[0].id,now);
   return tr;
 }
 export function tradeDecline(SA,tr,now,why){if(tr.st!=='open')fail('이미 끝난 제안이에요');tr.st='declined';tr.end=now;
   note(SA,'lose','교환 거절',`${tr.to}님이 ${why||'제안을 거절했어요'}`,tr.get[0]?.id,now);return tr}
+
+// ---------- 관심 상품 ----------
+export function watch(S,id,on){itemOf(id);S.watch=S.watch||{};if(on)S.watch[id]=1;else delete S.watch[id];if(Object.keys(S.watch).length>100)fail('관심 상품은 100개까지예요');return !!S.watch[id]}
+
+// ---------- 오늘 기록 · 일일 미션 ----------
+function bump(S,k,now){const d=dayOf(now);if(!S.today||S.today.day!==d)S.today={day:d,got:{}};S.today[k]=(S.today[k]||0)+1}
+// [id, 제목, 오늘 기록 키, 목표, 보상]
+const MPOOL=[['m_drops','선착순 3번 도전하기','drops',3,30000],['m_raf','추첨 3번 응모하기','raffles',3,30000],['m_win','선착순 1번 성공하기','wins',1,40000],
+  ['m_trade','물물교환 1번 성사시키기','trades',1,50000],['m_sold','리셀로 2번 판매하기','sold',2,30000],['m_buy','리셀 샵에서 1번 구매하기','buys',1,20000],['m_prac','연습 드롭 2번 해보기','prac',2,20000]];
+export const ALLCLEAR=50000;
+export function missions(S,now){const d=dayOf(now),t=S.today&&S.today.day===d?S.today:{got:{}};
+  const pool=MPOOL.slice(),out=[];for(let k=0;k<3;k++){const j=Math.floor(hs('mission'+d+k)*pool.length);out.push(pool.splice(j,1)[0])}
+  return out.map(([id,title,key,goal,reward])=>({id,title,goal,reward,cur:Math.min(goal,t[key]||0),done:(t[key]||0)>=goal,got:!!t.got[id]}));}
+export function claim(S,id,now){
+  const L=missions(S,now);if(!S.today||S.today.day!==dayOf(now))fail('아직 완료한 미션이 없어요');
+  if(id==='all'){if(!L.every(m=>m.got))fail('미션 3개를 먼저 모두 받으세요');if(S.today.got.all)fail('이미 받았어요');S.today.got.all=1;S.coins+=ALLCLEAR;note(S,'bonus','오늘 미션 올클리어!',`+${won(ALLCLEAR)}P`,null,now);return ALLCLEAR}
+  const m=L.find(x=>x.id===id);if(!m)fail('오늘 미션이 아니에요');if(!m.done)fail('아직 완료하지 않았어요');if(m.got)fail('이미 받았어요');
+  S.today.got[id]=1;S.coins+=m.reward;note(S,'bonus','미션 완료',`${m.title} +${won(m.reward)}P`,null,now);return m.reward;
+}
+
+// ---------- 업적 ----------
+const dexIn=(S,cat)=>IT.filter(i=>i.cat===cat).every(i=>S.dex[i.id]);
+// [id, 아이콘, 이름, 설명, 조건, 보상]
+export const ACH=[
+  ['a_win1','🎟','첫 번호표','선착순 첫 성공',S=>S.st.wins>=1,20000],
+  ['a_win10','🏃','오픈런 단골','선착순 10번 성공',S=>S.st.wins>=10,100000],
+  ['a_raf1','🎉','첫 당첨','추첨 첫 당첨',S=>S.st.rwins>=1,30000],
+  ['a_raf5','🍀','행운아','추첨 5번 당첨',S=>S.st.rwins>=5,100000],
+  ['a_fail10','😭','눈물의 오픈런','선착순 10번 연속 실패',S=>(S.st.maxFail||0)>=10,50000],
+  ['a_fast','⚡','번개손','반응 속도 0.5초 안',S=>S.st.react>0&&S.st.react<=500,30000],
+  ['a_fast3','🚀','매크로 아님','반응 속도 0.3초 안',S=>S.st.react>0&&S.st.react<=300,80000],
+  ['a_flip','💸','첫 리셀 수익','이익 보고 판매',S=>S.st.best>0,10000],
+  ['a_flip100','💰','한 방','한 번에 10만P 이익',S=>S.st.best>=100000,50000],
+  ['a_flip1m','🤑','대박','한 번에 100만P 이익',S=>S.st.best>=1000000,200000],
+  ['a_trade1','🔁','첫 물물교환','교환 1번 성사',S=>(S.st.trades||0)>=1,20000],
+  ['a_trade10','🤝','교환왕','교환 10번 성사',S=>(S.st.trades||0)>=10,100000],
+  ['a_dex50','📚','수집가','도감 50개',S=>Object.keys(S.dex).length>=50,50000],
+  ['a_dexcat','🏅','컴플리트','도감 한 카테고리 완성',S=>Object.keys(CATS).some(c=>dexIn(S,c)),300000],
+  ['a_streak7','📅','개근상','7일 연속 출석',S=>(S.st.streak||0)>=7,70000],
+  ['a_drops50','🔥','오픈런 중독','선착순 50번 도전',S=>S.st.drops>=50,50000],
+  ['a_rich','💎','한정판 큰손','총자산 2,000만P',(S,now)=>worth(S,now)>=20000000,0],
+];
+// 상태가 바뀐 뒤 호출: 새로 딴 업적을 지급하고 목록을 돌려준다
+export function progress(S,now){
+  S.ach=S.ach||{};const got=[];
+  for(const [id,icon,name,desc,test,reward] of ACH){if(S.ach[id])continue;let ok=false;try{ok=test(S,now)}catch(e){}
+    if(ok){S.ach[id]=now;if(reward)S.coins+=reward;note(S,'ach',`업적 달성 ${icon} ${name}`,`${desc}${reward?` · +${won(reward)}P`:''}`,null,now);got.push({id,icon,name,desc,reward})}}
+  if(S.season&&S.season.id===seasonId(now))S.season.last=worth(S,now)-S.season.base;
+  const done=seasonRoll(S,now);if(done)note(S,'bonus','시즌 종료',`지난 시즌(${seasonLabel(done.id)}) 수익 ${done.score>=0?'+':''}${won(done.score)}P`,null,now);
+  return got;
+}
+
+// ---------- 시즌 (매주 월요일 0시, 한국 시간) ----------
+// 시즌 점수 = 지금 총자산 - 이번 시즌 처음 들어왔을 때 총자산
+const WEEK=7*864e5,KST=9*36e5;
+export const seasonId=t=>Math.floor((Math.floor((t+KST)/864e5)+3)/7);
+export const seasonStart=id=>(id*7-3)*864e5-KST;
+export const seasonEnd=id=>seasonStart(id)+WEEK;
+export function seasonLabel(id){const f=d=>{const x=new Date(d+KST);return `${x.getUTCMonth()+1}/${x.getUTCDate()}`};return `${f(seasonStart(id))} – ${f(seasonEnd(id)-1)}`}
+export function seasonRoll(S,now){
+  const id=seasonId(now);if(S.season&&S.season.id===id)return null;
+  let done=null;
+  if(S.season){done={id:S.season.id,score:S.season.last??0};S.seasons=(S.seasons||[]).concat(done).slice(-20)}
+  S.season={id,base:worth(S,now),last:0};return done;
+}
+export const seasonScore=(S,now)=>{if(!S.season||S.season.id!==seasonId(now))return 0;const v=worth(S,now)-S.season.base;S.season.last=v;return v};

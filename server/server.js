@@ -8,6 +8,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
+import {makeVapid,sendPush} from './push.js';
 import {IT,BY,hs,mkt,worth,openAt,dropKey} from '../js/core.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -22,6 +23,8 @@ db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,token TEXT UNIQUE NOT NULL,nick TEXT UNIQUE NOT NULL COLLATE NOCASE,state TEXT NOT NULL,created INTEGER,seen INTEGER);
 CREATE TABLE IF NOT EXISTS feed(n INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER,data TEXT);
 CREATE TABLE IF NOT EXISTS drops(key TEXT PRIMARY KEY,data TEXT,t INTEGER);
+CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY,uid TEXT,data TEXT);
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
 CREATE TABLE IF NOT EXISTS trades(id TEXT PRIMARY KEY,a TEXT,b TEXT,data TEXT,t INTEGER);`);
 const q={
   byToken:db.prepare('SELECT * FROM users WHERE token=?'),
@@ -35,6 +38,12 @@ const q={
   dropGet:db.prepare('SELECT data FROM drops WHERE key=?'),
   dropPut:db.prepare('INSERT INTO drops(key,data,t) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data'),
   dropOld:db.prepare('DELETE FROM drops WHERE t<?'),
+  kvGet:db.prepare('SELECT v FROM kv WHERE k=?'),
+  kvPut:db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v'),
+  subPut:db.prepare('INSERT INTO subs(endpoint,uid,data) VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET uid=excluded.uid,data=excluded.data'),
+  subDel:db.prepare('DELETE FROM subs WHERE endpoint=?'),
+  subOf:db.prepare('SELECT data FROM subs WHERE uid=?'),
+  subUids:db.prepare('SELECT DISTINCT uid FROM subs'),
   trPut:db.prepare('INSERT INTO trades(id,a,b,data,t) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data'),
   trAll:db.prepare('SELECT data FROM trades WHERE t>?'),
   trOld:db.prepare('DELETE FROM trades WHERE t<?'),
@@ -46,6 +55,7 @@ function load(row){let u=users.get(row.id);if(u)return u;
   const S=Object.assign(R.newState(row.nick),JSON.parse(row.state));S.st=Object.assign(R.newState().st,S.st||{});
   S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);
   u={id:row.id,nick:row.nick,S};users.set(row.id,u);return u}
+function prog(u,now=Date.now()){const got=R.progress(u.S,now);if(got.length)toUser(u.id,'ach',got);return got}
 function persist(u){u.S.nick=u.nick;q.save.run(JSON.stringify(u.S),u.nick,Date.now(),u.id)}
 // 서버 시작 시 모든 사용자를 올려 둔다 (추첨 정산 때문에. 팀 시연 규모라 충분)
 for(const row of q.all.all())load(row);
@@ -102,20 +112,22 @@ function op(u,name,a={}){
     case 'tradePropose':{const B=userByNick(a.to);if(!B)throw new R.GameError('없는 플레이어예요');
       if([...trades.values()].filter(t=>t.a===u.id&&t.st==='open').length>=R.TRADE.open)throw new R.GameError(`보낸 제안은 ${R.TRADE.open}개까지 열어둘 수 있어요`);
       const t=R.tradeMake(S,B.S,a.give,a.get,a.msg,now,randomUUID().slice(0,12));t.a=u.id;t.b=B.id;trades.set(t.id,t);trSave(t);persist(B);
-      toUser(B.id,'state',B.S);trNotify(t,'new');r=pubTrade(t);break}
+      toUser(B.id,'state',B.S);trNotify(t,'new');push(B.id,{title:'🔁 교환 제안이 왔어요',body:`${u.nick}님: ${t.give.map(o=>BY[o.id].n).join(', ')}`,tab:'trade',tag:'trade'});r=pubTrade(t);break}
     case 'tradeRespond':{const t=trades.get(String(a.id));if(!t||t.b!==u.id)throw new R.GameError('없는 제안이에요');const A=users.get(t.a);
       if(a.ok){try{R.tradeSwap(A.S,S,t,now)}finally{trSave(t);trNotify(t,t.st)}
-        persist(A);toUser(A.id,'state',A.S);pushFeed({nick:u.nick,kind:'trade',id:t.give[0].id,with:A.nick})}
+        push(A.id,{title:'🔁 교환 성사!',body:`${u.nick}님이 수락했어요`,tab:'trade',tag:'trade'});prog(A,now);persist(A);toUser(A.id,'state',A.S);pushFeed({nick:u.nick,kind:'trade',id:t.give[0].id,with:A.nick})}
       else{R.tradeDecline(A.S,t,now);trSave(t);persist(A);toUser(A.id,'state',A.S);trNotify(t,'declined')}
       r=pubTrade(t);break}
     case 'tradeCancel':{const t=trades.get(String(a.id));if(!t||t.a!==u.id||t.st!=='open')throw new R.GameError('취소할 수 없는 제안이에요');
       t.st='canceled';t.end=now;trSave(t);trNotify(t,'canceled');r=pubTrade(t);break}
+    case 'watch':r=R.watch(S,a.id,!!a.on);break;
+    case 'claim':r=R.claim(S,a.id,now);break;
     case 'nick':{const n=cleanNick(a.nick);const row=q.byNick.get(n);if(row&&row.id!==u.id)throw new R.GameError('이미 쓰는 닉네임이에요');const old=u.nick;u.nick=n;S.nick=n;for(const t of trades.values()){if(t.a===u.id)t.from=n;if(t.b===u.id)t.to=n;if(t.from===n||t.to===n)trSave(t)}void old;r=n;break}
     case 'read':for(const l of S.log)l.read=true;break;
     case 'reset':u.S=R.newState(u.nick);R.daily(u.S,now);break;
     default:throw new R.GameError('알 수 없는 요청');
   }
-  persist(u);return r;
+  prog(u,now);persist(u);return r;
 }
 // 사용자 기준 현재 회차 키 (연습 회차 포함)
 function R_key(S,it,now){return dropKey(it,openAt(it,now,S.prac[it.id]))}
@@ -127,10 +139,34 @@ setInterval(()=>{
   for(const u of users.values()){
     if(!u.S.raf.some(r=>r.st==='wait'&&r.ann<=now))continue;
     const out=R.settle(u.S,now,()=>randomInt(1e9)/1e9);
-    if(out.length){persist(u);toUser(u.id,'state',u.S);toUser(u.id,'results',out);
+    if(out.length){prog(u,now);persist(u);toUser(u.id,'state',u.S);toUser(u.id,'results',out);
+      push(u.id,{title:out.some(r=>r.st==='win')?'🎉 추첨 당첨!':'추첨 결과가 나왔어요',body:out.map(r=>`${BY[r.id].n} ${r.st==='win'?'당첨':'미당첨'}`).join(', '),id:out[0].id,tag:'raf'});
       for(const r of out)if(r.st==='win')pushFeed({nick:u.nick,kind:'raffle',id:r.id,serial:r.serial,prac:r.prac?1:0})}
   }
 },1000);
+// ---------- 웹 푸시 ----------
+let vapid=JSON.parse(q.kvGet.get('vapid')?.v||'null');if(!vapid){vapid=makeVapid();q.kvPut.run('vapid',JSON.stringify(vapid))}
+async function push(uid,data){for(const r of q.subOf.all(uid)){const sub=JSON.parse(r.data);if(await sendPush(vapid,sub,data)==='gone')q.subDel.run(sub.endpoint)}}
+// 15초마다: 관심 상품이 1분 안에 열리면 알림 (회차마다 한 번)
+const sentOpen=new Set();
+setInterval(()=>{const now=Date.now();
+  for(const {uid} of q.subUids.all()){const u=users.get(uid);if(!u||!u.S.watch)continue;
+    for(const id of Object.keys(u.S.watch)){const it=BY[id];if(!it)continue;const t=openAt(it,now),k=uid+dropKey(it,t);
+      if(t-now>0&&t-now<=75e3&&!sentOpen.has(k)){sentOpen.add(k);push(uid,{title:`⏰ 곧 ${it.mode==='raffle'?'응모 시작':'오픈'}`,body:`${it.n} · ${Math.max(1,Math.round((t-now)/1000))}초 뒤`,id,tag:'open-'+id})}}}
+  if(sentOpen.size>5000)sentOpen.clear();
+},15e3);
+
+// 시즌: 매주 월요일 0시(한국)에 지난 시즌 1~3위를 명예의 전당에 남긴다
+let curSeason=+(q.kvGet.get('season')?.v||R.seasonId(Date.now()));
+const hallGet=()=>JSON.parse(q.kvGet.get('hall')?.v||'[]');
+setInterval(()=>{const now=Date.now(),sid=R.seasonId(now);
+  for(const u of users.values())if(u.S.season&&u.S.season.id===curSeason)R.seasonScore(u.S,Math.min(now,R.seasonEnd(curSeason)-1));
+  if(sid===curSeason)return;
+  const top=[...users.values()].filter(u=>u.S.season&&u.S.season.id===curSeason).map(u=>({nick:u.nick,score:u.S.season.last||0})).sort((a,b)=>b.score-a.score).slice(0,3);
+  const hall=[{id:curSeason,label:R.seasonLabel(curSeason),top},...hallGet()].slice(0,20);q.kvPut.run('hall',JSON.stringify(hall));
+  for(const u of users.values()){prog(u,now);persist(u);toUser(u.id,'state',u.S)}
+  curSeason=sid;q.kvPut.run('season',String(sid));
+},30e3);
 // 2초마다: 대기실 인원 방송
 setInterval(()=>{const now=Date.now(),rooms={};
   for(const [id,w] of watching){if(now-w.t>30e3||!clients.has(id)){watching.delete(id);continue}if(w.key)rooms[w.key]=(rooms[w.key]||0)+1}
@@ -159,16 +195,24 @@ async function api(req,res,url){
   if(p==='/api/join'&&req.method==='POST'){
     const a=await body(req),nick=cleanNick(a.nick);
     if(q.byNick.get(nick))throw new R.GameError('이미 쓰는 닉네임이에요');
-    const id=randomUUID(),token=randomUUID()+randomUUID().slice(0,8),S=R.newState(nick);R.daily(S,now);
+    const id=randomUUID(),token=randomUUID()+randomUUID().slice(0,8),S=R.newState(nick);R.daily(S,now);R.progress(S,now);
     q.insert.run(id,token,nick,JSON.stringify(S),now,now);users.set(id,{id,nick,S});
     return json(res,200,{token,state:S});
   }
+  if(p==='/api/push/key')return json(res,200,{key:vapid.pub});
+  if(p==='/api/hall')return json(res,200,{hall:hallGet()});
   if(p==='/api/feed')return json(res,200,{feed:feedMem});
   if(p==='/api/rank'){
-    const L=[...users.values()].map(u=>({nick:u.nick,worth:worth(u.S,now),wins:u.S.st.wins+u.S.st.rwins})).sort((a,b)=>b.worth-a.worth).slice(0,100);
+    const L=[...users.values()].map(u=>({nick:u.nick,worth:worth(u.S,now),season:R.seasonScore(u.S,now),ach:Object.keys(u.S.ach||{}).length})).sort((a,b)=>b.worth-a.worth).slice(0,100);
     return json(res,200,{rank:L});
   }
   const u=auth(req,url);if(!u)return json(res,401,{error:'다시 로그인해 주세요'});
+  if(p==='/api/push/sub'&&req.method==='POST'){const a=await body(req),sub=a.sub;
+    if(!sub||typeof sub.endpoint!=='string'||!/^https:\/\//.test(sub.endpoint)||!sub.keys?.p256dh||!sub.keys?.auth)throw new R.GameError('잘못된 구독 정보예요');
+    if(a.off){q.subDel.run(sub.endpoint);return json(res,200,{ok:1})}
+    q.subPut.run(sub.endpoint,u.id,JSON.stringify({endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth}}));
+    if(a.test)push(u.id,{title:'알림 켜짐 🔔',body:'관심 상품이 열리기 1분 전에 알려드릴게요',tag:'test'});
+    return json(res,200,{ok:1})}
   if(p==='/api/trades'){const L=[...trades.values()].filter(t=>t.a===u.id||t.b===u.id).sort((x,y)=>y.t-x.t).slice(0,60)
       .map(t=>({...pubTrade(t),live:t.st==='open'?R.tradeLive(users.get(t.a).S,t.give)&&R.tradeLive(users.get(t.b).S,t.get):undefined}));return json(res,200,{trades:L})}
   if(p==='/api/player'){const P=userByNick(url.searchParams.get('nick'));if(!P)return json(res,404,{error:'없는 플레이어예요'});
@@ -176,7 +220,7 @@ async function api(req,res,url){
   if(p==='/api/owners'){const id=url.searchParams.get('id'),L=[];
     for(const P of users.values()){if(P.id===u.id)continue;const m=P.S.inv.filter(o=>o.id===id);if(m.length)L.push({nick:P.nick,n:m.length,sz:[...new Set(m.map(o=>o.sz))]})}
     return json(res,200,{owners:L.slice(0,30)})}
-  if(p==='/api/state'){if(R.daily(u.S,now))persist(u);return json(res,200,{state:u.S,now})}
+  if(p==='/api/state'){if(R.daily(u.S,now)|prog(u,now).length||!u.S.season)persist(u);return json(res,200,{state:u.S,now})}
   if(p==='/api/op'&&req.method==='POST'){const a=await body(req);const result=op(u,a.op,a.args||{});
     // 다른 탭(같은 계정)에도 상태 반영
     toUser(u.id,'state',u.S);return json(res,200,{result:result===undefined?null:result,state:u.S})}

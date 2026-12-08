@@ -60,3 +60,32 @@ test('물물교환: 맞바꾸고, 물건이 바뀌면 무산', ()=>{
   const tr2=R.tradeMake(B,A,[B.inv[0].u],[A.inv[0].u],'',now,'t2');A.inv.shift();
   assert.throws(()=>R.tradeSwap(B,A,tr2,now),/이미/);assert.equal(tr2.st,'failed');
 });
+
+test('관심 상품 켜고 끄기', ()=>{const S=R.newState('w');assert.equal(R.watch(S,IT[0].id,true),true);assert.equal(R.watch(S,IT[0].id,false),false);assert.throws(()=>R.watch(S,'없는거',true))});
+
+test('일일 미션: 하루 3개, 완료해야 받고, 두 번은 못 받음', ()=>{
+  const S=R.newState('m'),now=Date.now(),L=R.missions(S,now);assert.equal(L.length,3);assert.equal(new Set(L.map(m=>m.id)).size,3);
+  assert.throws(()=>R.claim(S,L[0].id,now));
+  const KEY={m_drops:'drops',m_raf:'raffles',m_win:'wins',m_trade:'trades',m_sold:'sold',m_buy:'buys',m_prac:'prac'};
+  S.today={day:R.missions&&new Date(now+9*36e5).toISOString().slice(0,10),got:{}};for(const m of L)S.today[KEY[m.id]]=m.goal;
+  const c0=S.coins;for(const m of L)R.claim(S,m.id,now);assert.equal(S.coins,c0+L.reduce((a,m)=>a+m.reward,0));
+  assert.throws(()=>R.claim(S,L[0].id,now),/이미/);R.claim(S,'all',now);assert.equal(S.coins,c0+L.reduce((a,m)=>a+m.reward,0)+R.ALLCLEAR);
+});
+
+test('업적: 조건을 채우면 한 번만 지급', ()=>{
+  const S=R.newState('a'),now=Date.now();S.st.wins=1;const c0=S.coins,g=R.progress(S,now);
+  assert.ok(g.some(x=>x.id==='a_win1'));assert.equal(S.coins,c0+20000);assert.equal(R.progress(S,now).length,0);
+});
+
+test('시즌: 월요일 0시(한국)에 바뀌고, 지난 시즌 수익을 기록', ()=>{
+  const id=R.seasonId(Date.UTC(2026,11,7,0,0)-9*36e5); // 2026-12-07(월) 00:00 KST
+  assert.equal(R.seasonId(Date.UTC(2026,11,7,0,0)-9*36e5-1),id-1);assert.equal(R.seasonLabel(id),'12/7 – 12/13');
+  const S=R.newState('s'),t0=R.seasonStart(id)+1000;R.progress(S,t0);assert.equal(S.season.id,id);
+  S.coins+=50000;R.progress(S,t0+5000);assert.equal(S.season.last,50000);
+  R.progress(S,R.seasonEnd(id)+1000);assert.equal(S.season.id,id+1);assert.deepEqual(S.seasons.at(-1),{id,score:50000});
+});
+
+test('선착순 연속 실패·반응 속도 기록', ()=>{
+  const S=R.newState('f');S.tk={key:'k',id:IT.find(i=>i.mode==='wait').id,sz:'ONE',left:0,front:0,stock:5,done:false};
+  const r=R.fcfsPay(S,Date.now());assert.equal(r.ok,false);assert.equal(S.st.failRun,1);assert.equal(S.st.maxFail,1);
+});

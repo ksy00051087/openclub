@@ -25,13 +25,13 @@ class Base{
 
 // ---------- 오프라인: 이 브라우저에만 저장 ----------
 export class LocalEngine extends Base{
-  constructor(){super();this.mode='local';
+  constructor(){super();this.mode='local';this.tc=0;
     let s=null;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
     this.state=Object.assign(R.newState(),s||{});
     const S=this.state;S.trades=S.trades||[];S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);S.st=Object.assign(R.newState().st,S.st||{});
     for(const o of S.inv)S.dex[o.id]=1;
   }
-  async init(){R.daily(this.state,this.now());this.save();return this.state}
+  async init(){R.daily(this.state,this.now());R.progress(this.state,this.now());this.save();return this.state}
   save(){try{localStorage.setItem(KEY,JSON.stringify(this.state))}catch(e){}}
   async call(op,a={}){
     const S=this.state,now=this.now();let r;
@@ -50,17 +50,20 @@ export class LocalEngine extends Base{
         if(a.ok){try{r=R.tradeSwap(B,S,tr,now)}catch(e){this.save();this.emit('trades');throw e}this.pushFeed({nick:S.nick,kind:'trade',id:tr.give[0].id,with:tr.from,me:1})}
         else{tr.st='declined';tr.end=now;r=tr}break}
       case 'tradeCancel':{const tr=S.trades.find(t=>t.id===a.id&&t.from===S.nick&&t.st==='open');if(!tr)throw new R.GameError('취소할 수 없는 제안이에요');tr.st='canceled';tr.end=now;r=tr;break}
+      case 'watch':r=R.watch(S,a.id,!!a.on);break;
+      case 'claim':r=R.claim(S,a.id,now);break;
       case 'nick':S.nick=String(a.nick||'').trim().slice(0,12);r=S.nick;break;
       case 'read':for(const l of S.log)l.read=true;break;
       case 'reset':this.state=R.newState(S.nick);R.daily(this.state,now);this.save();this.emit('state');return;
       default:throw new R.GameError('알 수 없는 요청');
     }
-    this.save();this.emit('state');if(op.startsWith('trade'))this.emit('trades');return r;
+    const got=R.progress(S,now);this.save();this.emit('state');if(got.length)this.emit('ach',got);if(op.startsWith('trade'))this.emit('trades');return r;
   }
   // 1초마다 호출: 추첨 발표 + 가상 피드
   tick(){
     const out=R.settle(this.state,this.now());if(out.length){this.save();this.emit('state');this.emit('results',out)}
     this.simFeed();this.botTrades();
+    if(++this.tc%10===0){const got=R.progress(this.state,this.now());if(got.length){this.save();this.emit('state');this.emit('ach',got)}}
   }
   pushFeed(f){f.t=f.t||this.now();this.feedItems.unshift(f);this.feedItems.length=Math.min(this.feedItems.length,30);this.emit('feed',f)}
   simFeed(){ // 다른 사람들의 당첨·거래 소식 (오프라인에서는 가상)
@@ -76,6 +79,11 @@ export class LocalEngine extends Base{
   async player(nick){if(nick===this.state.nick)return {nick,worth:worth(this.state,this.now()),inv:this.state.inv,me:1};
     const B=this.bot(nick);if(!B)throw new R.GameError('없는 플레이어예요');this.save();return {nick,worth:this.botWorth(nick),inv:B.inv,bot:1}}
   async owners(id){const L=[];for(const b of BOTS){const B=this.bot(b.nick),m=B.inv.filter(o=>o.id===id);if(m.length)L.push({nick:b.nick,n:m.length,sz:[...new Set(m.map(o=>o.sz))]})}this.save();return L}
+  botSeason(b,sid){return Math.round(b.base*(hs(b.nick+'s'+sid)-0.3)*0.25*Math.min(1,(this.now()-R.seasonStart(sid))/(5*864e5)+0.15)/1000)*1000}
+  async hall(){const now=this.now(),sid=R.seasonId(now),L=[];
+    for(let k=1;k<=4;k++){const id=sid-k,top=BOTS.map(b=>({nick:b.nick,score:Math.round(b.base*(hs(b.nick+'s'+id)-0.3)*0.25/1000)*1000}));
+      const mine=(this.state.seasons||[]).find(x=>x.id===id);if(mine)top.push({nick:this.state.nick,score:mine.score,me:1});
+      top.sort((a,c)=>c.score-a.score);L.push({id,label:R.seasonLabel(id),top:top.slice(0,3)})}return L}
   botWorth(nick){const b=BOTS.find(x=>x.nick===nick),now=this.now();return Math.round(b.base*(1+0.2*Math.sin(now/36e5/6+b.k))/1000)*1000}
   // 가상 상대의 응답 + 가끔 먼저 제안하기
   botTrades(){
@@ -106,8 +114,8 @@ export class LocalEngine extends Base{
   }
   room(){return 0}
   async rank(){ // 오프라인: 가상의 경쟁자 + 나
-    const now=this.now(),me={nick:this.state.nick||'나',worth:worth(this.state,now),me:1};
-    const L=BOTS.map(b=>({nick:b.nick,worth:this.botWorth(b.nick),bot:1}));
+    const now=this.now(),me={nick:this.state.nick||'나',worth:worth(this.state,now),season:R.seasonScore(this.state,now),me:1};
+    const sid=R.seasonId(now),L=BOTS.map(b=>({nick:b.nick,worth:this.botWorth(b.nick),season:this.botSeason(b,sid),bot:1}));
     L.push(me);return L.sort((a,b)=>b.worth-a.worth);
   }
 }
@@ -136,6 +144,7 @@ export class RemoteEngine extends Base{
     es.addEventListener('feed',e=>{const f=JSON.parse(e.data);this.feedItems.unshift(f);this.feedItems.length=Math.min(this.feedItems.length,30);this.emit('feed',f)});
     es.addEventListener('trades',async e=>{const ev=JSON.parse(e.data);await this.loadTrades();this.emit('trades');
       const tr=this.tradeList.find(t=>t.id===ev.id);if(tr&&ev.ev==='new'&&tr.to===this.state.nick)this.emit('tradeNew',tr);if(tr&&ev.ev!=='new'&&tr.from===this.state.nick)this.emit('tradeDone',tr)});
+    es.addEventListener('ach',e=>this.emit('ach',JSON.parse(e.data)));
     es.addEventListener('rooms',e=>{const j=JSON.parse(e.data);this.rooms=j.rooms;this.online=j.online;this.emit('rooms')});
     es.onerror=()=>this.emit('conn',false);es.onopen=()=>this.emit('conn',true);
   }
@@ -148,6 +157,7 @@ export class RemoteEngine extends Base{
   async loadTrades(){try{this.tradeList=(await this.req('/api/trades')).trades||[]}catch(e){this.tradeList=this.tradeList||[]}}
   async player(nick){return this.req('/api/player?nick='+encodeURIComponent(nick))}
   async owners(id){return (await this.req('/api/owners?id='+encodeURIComponent(id))).owners}
+  async hall(){return (await this.req('/api/hall')).hall}
   room(key){return this.rooms[key]||0}
   async watch(key){try{await this.req('/api/room',{key:key||''})}catch(e){}}
   async rank(){const j=await this.req('/api/rank');return j.rank.map(r=>({...r,me:r.nick===this.state.nick}))}
@@ -161,6 +171,7 @@ export async function pickServer(){
   const cands=[localStorage.getItem(KEY+'-server'),location.protocol.startsWith('http')?location.origin:null,window.OPENRUN_SERVER].filter(Boolean);
   for(const c of [...new Set(cands)]){
     // 설정된 서버는 무료 호스팅이 잠들어 있을 수 있어 최대 70초 기다린다 (깨우는 중 안내 표시)
+    if(!navigator.onLine)break; // 인터넷이 없으면 바로 오프라인 모드
     const far=c===window.OPENRUN_SERVER||c===localStorage.getItem(KEY+'-server'),wait=far?70000:2500;
     let note=null;const tm=far&&setTimeout(()=>{note=document.createElement('div');note.className='wake';note.innerHTML='<b>서버 깨우는 중…</b><span>무료 서버라 잠들어 있었어요. 최대 1분 걸려요</span><button>오프라인으로 하기</button>';
       note.querySelector('button').onclick=()=>ctl.abort();document.body.append(note)},2000);

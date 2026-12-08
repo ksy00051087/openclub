@@ -1,6 +1,6 @@
 .git
 .claude
-data
+/data
 node_modules
 test
 *.md

@@ -57,7 +57,8 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 ## 배포
 - 운영 중: https://openrun-club.onrender.com (Render 무료, 15분 미사용 시 잠들고 첫 접속에 30~60초 깨어남)
 - 서버: `Dockerfile` 또는 `render.yaml`(Render 무료 — 디스크 없음, 재배포 시 데이터 초기화). 배포 후 `config.js`에 주소를 넣으면 GitHub Pages 화면도 서버에 붙는다
-- 계정 만들기·로그인은 사용자가 직접
+- 데이터 유지: `server/cloud.js`가 SQLite 변경을 Supabase `openrun_kv`(k text PK, v jsonb) 테이블로 2초마다 복사, 시작할 때 디스크가 비어 있으면 복원. 환경변수 `SUPABASE_URL`, `SUPABASE_KEY`(비밀 키, 서버에만). 없으면 백업 없이 동작
+- 계정 만들기·로그인·키 입력은 사용자가 직접
 
 ## 다음 후보
 1. 결과 카드 공유 이미지

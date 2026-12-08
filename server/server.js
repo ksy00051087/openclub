@@ -9,12 +9,13 @@ import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
 import {makeVapid,sendPush} from './push.js';
+import {cloud} from './cloud.js';
 import {IT,BY,hs,mkt,worth,openAt,dropKey} from '../js/core.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.5.0';
+const VERSION='0.6.0';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -50,6 +51,32 @@ const q={
 };
 
 // 메모리 캐시: 접속한 사용자 상태. 바뀔 때마다 DB에 바로 쓴다.
+// ---------- Supabase 백업 (SUPABASE_URL·SUPABASE_KEY가 있을 때만) ----------
+const CL=cloud();
+if(CL){
+  const byId=db.prepare('SELECT * FROM users WHERE id=?'),b64=x=>Buffer.from(x).toString('base64url');
+  const mirrorUser=id=>{const r=byId.get(id);if(r)CL.put('u:'+id,{id:r.id,token:r.token,nick:r.nick,created:r.created,seen:r.seen,state:JSON.parse(r.state)})};
+  const wrap=(name,after)=>{const o=q[name];q[name]={run:(...a)=>{const r=o.run(...a);after(...a);return r}};return o};
+  const raw={insert:wrap('insert',id=>mirrorUser(id)),save:wrap('save',(st,nick,seen,id)=>mirrorUser(id)),
+    trPut:wrap('trPut',(id,a,b,data,t)=>CL.put('t:'+id,{a,b,t,data:JSON.parse(data)})),
+    kvPut:wrap('kvPut',(k,v)=>CL.put('kv:'+k,{v})),
+    subPut:wrap('subPut',(ep,uid,data)=>CL.put('s:'+b64(ep),{uid,data:JSON.parse(data)})),
+    subDel:wrap('subDel',ep=>CL.del('s:'+b64(ep)))};
+  // 디스크가 비어 있으면(재배포 직후) Supabase에서 되살린다
+  if(!db.prepare('SELECT count(*) c FROM users').get().c){
+    try{const rows=await CL.loadAll();let n=0;
+      for(const {k,v} of rows){
+        if(k.startsWith('u:')){raw.insert.run(v.id,v.token,v.nick,JSON.stringify(v.state),v.created||Date.now(),v.seen||Date.now());n++}
+        else if(k.startsWith('t:'))raw.trPut.run(k.slice(2),v.a,v.b,JSON.stringify(v.data),v.t);
+        else if(k.startsWith('kv:'))raw.kvPut.run(k.slice(3),v.v);
+        else if(k.startsWith('s:'))raw.subPut.run(v.data.endpoint,v.uid,JSON.stringify(v.data));
+      }
+      console.log(`Supabase에서 복원: 사용자 ${n}명, 항목 ${rows.length}개`);
+    }catch(e){console.error('복원 실패 — 빈 상태로 시작합니다:',e.message)}
+  }
+  const bye=async()=>{await CL.flush();process.exit(0)};process.on('SIGTERM',bye);process.on('SIGINT',bye);
+}
+
 const users=new Map(); // id → {id,nick,S}
 function load(row){let u=users.get(row.id);if(u)return u;
   const S=Object.assign(R.newState(row.nick),JSON.parse(row.state));S.st=Object.assign(R.newState().st,S.st||{});
@@ -191,7 +218,7 @@ function auth(req,url){const h=req.headers.authorization||'',t=h.startsWith('Bea
 
 async function api(req,res,url){
   const p=url.pathname,now=Date.now();
-  if(p==='/api/hello')return json(res,200,{app:'openrun',v:VERSION,now,online:clients.size,players:users.size});
+  if(p==='/api/hello')return json(res,200,{app:'openrun',v:VERSION,now,online:clients.size,players:users.size,backup:CL?CL.status():null});
   if(p==='/api/join'&&req.method==='POST'){
     const a=await body(req),nick=cleanNick(a.nick);
     if(q.byNick.get(nick))throw new R.GameError('이미 쓰는 닉네임이에요');

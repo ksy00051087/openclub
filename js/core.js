@@ -123,12 +123,34 @@ export const winLen=it=>{const k=kindOf(it);return k==='raffle'?RWIN:k==='mid'?M
 // 현재 열려 있거나 다음에 열릴 회차의 시작 시각
 export function openAt(it,now=Date.now(),prac){
   const L=winLen(it);if(prac&&now<prac+L)return prac;
-  const o=offs(it);let t=o+Math.floor((now-o)/CY)*CY;if(now-t>=L)t+=CY;return t;
+  const o=offs(it);let t=o+Math.floor((now-o)/CY)*CY;if(now-t>=L)t+=CY;
+  // 메인 드롭으로 뽑힌 시각이 평소 회차보다 먼저면 그쪽이 이번 회차
+  if(mainable(it)){const h=mainAt(now);for(const m of [h,h+MAIN])if(now<m+WIN&&m<t&&mainItem(m)===it)return m}
+  return t;
 }
 // 가장 최근에 열린 회차(지금 이전). 취소분 재입고는 이 회차 기준
 export function lastOpen(it,now=Date.now(),prac){
-  const o=offs(it),t=o+Math.floor((now-o)/CY)*CY;return prac&&prac<=now&&prac>t?prac:t;
+  const o=offs(it),t=o+Math.floor((now-o)/CY)*CY;let r=prac&&prac<=now&&prac>t?prac:t;
+  if(mainable(it)){const h=mainAt(now);for(const m of [h,h-MAIN])if(m<=now&&m>r&&mainItem(m)===it){r=m;break}}
+  return r;
 }
+
+// ---------- 메인 드롭 ----------
+// 매시 정각(한국 시간으로도 정각)에 인기 선착순 하나가 열린다. 모두가 같은 순간에 몰리는 이벤트
+export const MAIN=60*MIN;
+export const mainAt=t=>Math.floor(t/MAIN)*MAIN;
+const mainable=it=>it.mode==='wait'&&kindOf(it)==='hot';
+let MPOOL=null;const MCACHE=new Map();
+export function mainItem(h){
+  let it=MCACHE.get(h);if(it)return it;
+  MPOOL=MPOOL||IT.filter(mainable).sort((x,y)=>premium(y)*y.pop-premium(x)*x.pop||(x.i-y.i)).slice(0,40); // 리셀 프리미엄×인기 상위 40개
+  const odd=Math.round(h/MAIN)%2; // 짝수 시는 짝수 자리, 홀수 시는 홀수 자리 → 두 시간 연속 같은 제품 없음
+  it=MPOOL[Math.floor(hs('main'+h)*MPOOL.length/2)*2+odd];
+  if(MCACHE.size>48)MCACHE.clear();MCACHE.set(h,it);return it;
+}
+// 지금 열려 있거나 다음에 열릴 메인 드롭
+export function nextMain(now=Date.now()){const h=mainAt(now);return now<h+WIN?{t:h,it:mainItem(h)}:{t:h+MAIN,it:mainItem(h+MAIN)}}
+export const isMain=(it,t)=>t%MAIN===0&&mainable(it)&&mainItem(t)===it;
 export const dropKey=(it,t)=>it.id+'@'+t;
 // 이번 회차 대기 인원(봇 포함). 인기도² 비례
 export const crowd=(it,t)=>Math.round(it.pop*it.pop*1.2*(0.85+hs(it.id+'c'+t)*0.3)+20);
@@ -179,18 +201,19 @@ export function phaseOf(it,now=Date.now(),prac){
 }
 
 // ---------- 급매 ----------
-// 가상 판매자가 시세보다 10~20% 싸게 올린 매물. 2분 30초 칸마다 두 줄(30만 이하 / 그 위)에서 가끔 뜨고 1~2분 유지
-export const FLS=150e3;
+// 가상 판매자가 시세보다 10~20% 싸게 올린 매물. 1분 30초 칸마다 세 줄(15만 이하 / 15~60만 / 60만 초과)에서 뜨고 1~2분 유지
+export const FLS=90e3;
+const FLBAND={a:[0,150000],b:[150000,600000],c:[600000,Infinity]},FLP={a:0.85,b:0.75,c:0.55};
 const FLPOOL=new Map();
 function flPool(st,slot){const k=st+slot;let p=FLPOOL.get(k);if(!p){if(FLPOOL.size>40)FLPOOL.clear();const t=slot*FLS;
-  p=IT.filter(i=>i.cat!=='food'&&(st==='a'?mkt(i,t)<=300000:mkt(i,t)>300000));FLPOOL.set(k,p)}return p}
+  const [lo,hi]=FLBAND[st];p=IT.filter(i=>{if(i.cat==='food')return false;const v=mkt(i,t);return v>lo&&v<=hi});FLPOOL.set(k,p)}return p}
 export function flashes(now=Date.now()){
   const out=[],cs=Math.floor(now/FLS);
-  for(const st of ['a','b'])for(let s=cs-1;s<=cs;s++){const key='fl'+st+s;if(hs(key)>(st==='a'?0.6:0.45))continue;
+  for(const st of ['a','b','c'])for(let s=cs-1;s<=cs;s++){const key='fl'+st+s;if(hs(key)>FLP[st])continue;
     const start=s*FLS+Math.floor(hs(key+'s')*FLS*0.4),end=start+60e3+Math.floor(hs(key+'l')*60e3);if(now<start||now>=end)continue;
     const pool=flPool(st,s);if(!pool.length)continue;const it=pool[Math.floor(hs(key+'i')*pool.length)],L=sizes(it);
     const sz=L[Math.floor(hs(key+'z')*L.length)],disc=0.1+hs(key+'d')*0.1,price=rnd(ask(it,start,sz)*(1-disc));
-    out.push({key,id:it.id,sz,price,disc,start,end,soldAt:start+(end-start)*(0.55+hs(key+'b')*0.7)});
+    out.push({key,id:it.id,sz,price,disc,start,end,soldAt:start+(end-start)*(0.6+hs(key+'b')*0.6)});
   }
   return out;
 }

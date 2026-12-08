@@ -10,13 +10,13 @@ import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
 import {makeVapid,sendPush} from './push.js';
 import {cloud} from './cloud.js';
-import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks} from '../js/core.js';
+import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks,nextMain} from '../js/core.js';
 R.setRng(()=>randomInt(1e9)/1e9);
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.7.1';
+const VERSION='0.7.2';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -188,10 +188,12 @@ setInterval(()=>{
 // ---------- 웹 푸시 ----------
 let vapid=JSON.parse(q.kvGet.get('vapid')?.v||'null');if(!vapid){vapid=makeVapid();q.kvPut.run('vapid',JSON.stringify(vapid))}
 async function push(uid,data){for(const r of q.subOf.all(uid)){const sub=JSON.parse(r.data);if(await sendPush(vapid,sub,data)==='gone')q.subDel.run(sub.endpoint)}}
-// 5초마다: 관심 상품이 1분 안에 열리면 알림, 관심 상품·품절로 놓친 회차의 취소분이 30초 뒤 풀리면 예고 (회차마다 한 번)
+// 5초마다: 메인 드롭 1분 전(알림 켠 모두), 관심 상품이 1분 안에 열리면 알림, 관심 상품·품절로 놓친 회차의 취소분이 30초 뒤 풀리면 예고 (회차마다 한 번)
 const sentOpen=new Set();
-setInterval(()=>{const now=Date.now();
+setInterval(()=>{const now=Date.now(),M=nextMain(now),mainSoon=M.t-now>0&&M.t-now<=65e3;
   for(const {uid} of q.subUids.all()){const u=users.get(uid);if(!u)continue;const S=u.S,ids=new Set(Object.keys(S.watch||{}));
+    // 메인 드롭 1분 전: 알림을 켠 모든 사람에게 (관심 상품 알림과 겹치면 한 번만)
+    if(mainSoon){const k=uid+dropKey(M.it,M.t);if(!sentOpen.has(k)){sentOpen.add(k);push(uid,{title:'🔥 메인 드롭 1분 전',body:`${M.it.n} · ${Math.max(1,Math.round((M.t-now)/1000))}초 뒤`,id:M.it.id,tag:'main-'+M.t})}}
     for(const k of Object.keys(S.rw||{})){if(now-S.rw[k]>3600e3)continue;ids.add(k.split('@')[0])}
     for(const id of ids){const it=BY[id];if(!it)continue;
       if(S.watch?.[id]){const t=openAt(it,now),k=uid+dropKey(it,t);

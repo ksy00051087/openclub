@@ -68,3 +68,19 @@ test('컬렉션: 같은 라인 배색 3종이면 보너스 한 번', ()=>{
   const got=S.coins-c0;assert.ok(got>=colBonus(fid,1));
   const c1=S.coins;R.progress(S,now);assert.equal(S.coins,c1); // 두 번 주지 않음
 });
+
+test('메인 드롭: 매시 정각, 인기 선착순, 연속으로 같은 제품 없음, 일정에 끼어듦', async()=>{
+  const {MAIN,mainAt,mainItem,nextMain,isMain,lastOpen,phaseOf,WIN}=await import('../js/core.js');
+  const h=mainAt(Date.now())+MAIN;
+  for(let i=0;i<48;i++){const t=h+i*MAIN,it=mainItem(t);
+    assert.equal(it.mode,'wait');assert.equal(kindOf(it),'hot');assert.notEqual(it,mainItem(t-MAIN),'연속 '+t);
+    assert.equal(openAt(it,t-30e3),t);assert.ok(isMain(it,t));
+    assert.equal(phaseOf(it,t+5e3).ph,'live');assert.equal(lastOpen(it,t+WIN+60e3),t)}
+  const m=nextMain(h-10e3);assert.equal(m.t,h);const m2=nextMain(h+WIN+1);assert.equal(m2.t,h+MAIN);
+});
+
+test('급매: 대부분의 시간에 살 수 있는 급매가 있다', ()=>{
+  let none=0,sum=0;const t0=Date.now();
+  for(let k=0;k<1500;k++){const t=t0+k*41e3,n=flashes(t).filter(f=>t<f.soldAt).length;sum+=n;if(!n)none++}
+  assert.ok(sum/1500>1.2,'평균 '+sum/1500);assert.ok(none/1500<0.2,'없음 '+none/1500);
+});

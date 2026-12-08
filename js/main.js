@@ -1,5 +1,5 @@
 import {CATS,IT,BY,sizes,sizeShare,mkt,ask,bid,history,change,trades,openAt,winLen,dropKey,crowd,applicants,stockOf,raffleChance,
-  WIN,PAYWIN,RWIN,ANN,expired,FOODLIFE,worth,won,hs,BK,premium,kindOf,phaseOf,lastOpen,restocks,rsLeft,midLeft,flashes,BOXES,GRADES,PITY,SPX,FAM,colBonus,valOf,boxEV} from './core.js';
+  MAIN,mainAt,nextMain,isMain,WIN,PAYWIN,RWIN,ANN,expired,FOODLIFE,worth,won,hs,BK,premium,kindOf,phaseOf,lastOpen,restocks,rsLeft,midLeft,flashes,BOXES,GRADES,PITY,SPX,FAM,colBonus,valOf,boxEV} from './core.js';
 import {SH} from './art.js';
 import {LocalEngine,RemoteEngine,pickServer} from './engine.js';
 import {tierOf,TIERS,tkLeft,ACH,missions,ALLCLEAR,seasonId,seasonEnd,seasonLabel,seasonScore,tkChance,fcfsPreview} from './rules.js';
@@ -98,7 +98,7 @@ function phaseLine(it,n){
 const heart=id=>{const on=!!S().watch?.[id];return `<button class="heart" data-watch="${id}" aria-pressed="${on}" aria-label="관심 상품${on?' 해제':''}">${on?'♥':'♡'}</button>`};
 function dropCard(it,t,n){
   const raf=it.mode==='raffle',p=PH(it,n),k=kindOf(it),hotp=p.ph==='live'||p.ph==='restock'||p.ph==='pre';
-  return `<article class="card${hotp?' live':''}" data-id="${it.id}">${heart(it.id)}<div class="tags">${raf?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${p.ph==='restock'||p.ph==='pre'?'':KTAG[k]||''}${p.ph==='live'?'<span class="tag live">LIVE</span>':p.ph==='restock'?'<span class="tag live">취소분</span>':''}</div>
+  return `<article class="card${hotp?' live':''}" data-id="${it.id}">${heart(it.id)}<div class="tags">${raf?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${isMain(it,p.t)&&p.ph!=='rwait'?'<span class="tag main">메인</span>':''}${p.ph==='restock'||p.ph==='pre'?'':KTAG[k]||''}${p.ph==='live'?'<span class="tag live">LIVE</span>':p.ph==='restock'?'<span class="tag live">취소분</span>':''}</div>
     ${art(it)}<div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>
     <div class="pr num">${P(it.price)}<small>${it.est?'발매가(추정)':'발매가'}</small></div>
     <div class="sub">${phaseLine(it,n)}</div>
@@ -175,15 +175,14 @@ function renderHome(){
   const rs=all.filter(x=>x.p.ph==='restock'||x.p.ph==='pre').sort((a,b)=>(a.p.ph==='restock'?0:1)-(b.p.ph==='restock'?0:1)||b.it.pop-a.it.pop);
   const soon=all.filter(x=>x.p.ph==='soon'&&x.t>n).sort((a,b)=>a.t-b.t);
   const free=S().coins-S().raf.filter(r=>r.st==='wait').reduce((a,r)=>a+(BY[r.id]?.price||0),0);
-  const heroX=live.find(x=>x.it.pop>=75&&x.it.price<=free)||live.find(x=>x.it.pop>=55&&x.it.price<=free)||live.find(x=>x.it.pop>=80)||soon.filter(x=>x.t-n<20*60e3).sort((a,b)=>b.it.pop-a.it.pop)[0]||soon[0];
-  const h=heroX.it,hl=heroX.p.ph==='live',hraf=h.mode==='raffle';
+  const M=nextMain(n),h=M.it,hl=n>=M.t,mGot=gotIt(h,M.t),mPrac=S().prac[h.id]&&n<S().prac[h.id]+winLen(h);
   const movers=IT.map(it=>({it,c:change(it,864e5,n)})).sort((a,b)=>b.c-a.c).slice(0,5);
   const rafs=live.filter(x=>x.it.mode==='raffle').sort((a,b)=>(a.it.price>free)-(b.it.price>free)).slice(0,12),fc=live.filter(x=>x.it.mode==='wait').slice(0,12);
   const reps=Object.keys(CATS).map(k=>IT.filter(i=>i.cat===k).sort((a,b)=>b.pop-a.pop)[0]);
   morph($('v-home'),`
-    <div class="hero" data-id="${h.id}"><div class="hx"><div class="k">${hl?(hraf?'지금 응모 중':'지금 오픈'):'곧 오픈'} · ${hraf?'추첨':'선착순'}</div><h3>${esc(h.n)}</h3><div class="s">${esc(h.br)} · 발매가 ${P(h.price)} · 리셀 ${P(mkt(h,n))}</div>
-      <div class="t num" data-cd="${hl?heroX.t+winLen(h):heroX.t}">${mmss((hl?heroX.t+winLen(h):heroX.t)-n)}</div><div class="s">${hl?(hraf?'응모 마감까지':'마감까지'):'오픈까지'}</div>
-      ${hraf&&S().raf.some(r=>r.key===dropKey(h,heroX.t))?'<button class="btn" disabled>응모 완료 · 발표 대기</button>':`<button class="btn hot" data-room="${h.id}">${hl?(hraf?'응모하러 가기':'지금 입장'):'대기실 가기'}</button>`}</div>${art(h)}</div>
+    <div class="hero main" data-id="${h.id}"><div class="hx"><div class="k">메인 드롭 · ${hl?'지금 오픈':hm(M.t)}</div><h3>${esc(h.n)}</h3><div class="s">${esc(h.br)} · 발매가 ${P(h.price)} · 리셀 ${P(mkt(h,n))}</div>
+      <div class="t num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div><div class="s">${hl?'입장 마감까지':'오픈까지'}</div>
+      ${mGot?'<button class="btn" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="btn hot" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="btn" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 오픈 알림 받기'}</button>`}</div>${art(h)}</div>
     ${flashHTML(n)}
     ${rs.length?`<h2 class="sec">취소분</h2><div class="hs">${rs.slice(0,10).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:''}
     ${missionHTML()}
@@ -717,7 +716,7 @@ navigator.serviceWorker?.addEventListener('message',e=>{const d=e.data?.open;if(
 async function toggleWatch(id){const on=!S().watch?.[id];const r=await act('watch',{id,on});if(r===undefined)return;
   toast(on?`♥ 관심 상품에 담았어요 · 열리기 1분 전에 알려드려요`:'관심 상품에서 뺐어요');renderView(true);if(D)drawDetail(true);
   if(on&&'Notification' in window&&Notification.permission==='default'&&!localStorage.getItem('openrun-asked-notif'))setTimeout(askNotif,600)}
-const alerted=new Set();
+const alerted=new Set();let flToast=0;
 function watchAlerts(){ // 앱이 열려 있을 때: 관심 상품이 1분 안에 열리면 알림
   const w=S().watch;if(!w)return;const n=now();
   for(const id of Object.keys(w)){const it=BY[id];if(!it)continue;const t=openAt(it,n,S().prac[id]),k=dropKey(it,t);
@@ -850,6 +849,10 @@ function restockAlerts(){
   for(const id of ids){const it=BY[id];if(!it||it.mode!=='wait')continue;const p=PH(it,n);if(p.ph!=='pre')continue;
     const k='rs'+p.w.key;if(alerted.has(k)||gotIt(it,p.t))continue;alerted.add(k);
     const msg=`${it.n} · ${Math.max(1,Math.round((p.w.at-n)/1000))}초 뒤 30초 동안`;toast('🔄 취소분이 곧 풀려요 · '+msg);localNotify('🔄 취소분이 곧 풀려요',msg,id)}
-  for(const f of flashes(n)){const k='fl'+f.key;if(alerted.has(k)||n>=f.soldAt)continue;alerted.add(k);if(sec>3&&$('q').hidden&&$('modal').hidden)toast(`⚡ 급매 · ${BY[f.id].n} -${Math.round(f.disc*100)}%`)}
+  const M=nextMain(n);if(M.t-n>0&&M.t-n<=60e3&&!alerted.has('main'+M.t)){alerted.add('main'+M.t);const msg=`${M.it.n} · ${Math.round((M.t-n)/1000)}초 뒤`;
+    if(sec>3){toast('🔥 메인 드롭 1분 전 · '+msg);localNotify('🔥 메인 드롭 1분 전',msg,M.it.id)}}
+  for(const f of flashes(n)){const k='fl'+f.key;if(alerted.has(k)||n>=f.soldAt)continue;alerted.add(k);
+    const want=s.watch?.[f.id]||(f.price<=s.coins&&n-flToast>180e3);
+    if(want&&sec>3&&$('q').hidden&&$('modal').hidden){flToast=n;toast(`⚡ 급매 · ${BY[f.id].n} -${Math.round(f.disc*100)}%`)}}
 }
 boot();

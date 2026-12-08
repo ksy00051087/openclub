@@ -75,3 +75,31 @@ test('SSE로 상태가 온다', async()=>{
   const rd=r.body.getReader();const got=new Promise(async res=>{let s='';while(true){const {value,done}=await rd.read();if(done)break;s+=new TextDecoder().decode(value);if(s.includes('event: state'))return res(true)}});
   await op(t,'read');assert.equal(await Promise.race([got,sleep(2000).then(()=>false)]),true);ctl.abort();
 });
+
+test('물물교환 API: 제안 → 수락 → 보관함 교체, 거절·취소', async()=>{
+  const {sizes}=await import('../js/core.js');
+  const it=IT.find(i=>i.mode==='wait'&&i.price<30000&&sizes(i).length===1);
+  const A=(await call('/api/join',{nick:'교환A'})).j.token,B=(await call('/api/join',{nick:'교환B'})).j.token;
+  // 둘 다 리셀로 하나씩 산다
+  const ia=IT.find(i=>i.price<20000&&i.cat!=='food'),ib=IT.filter(i=>i.price<20000&&i.cat!=='food')[1];void it;
+  const ba=await op(A,'buy',{id:ia.id,sz:sizes(ia)[0]}),bb=await op(B,'buy',{id:ib.id,sz:sizes(ib)[0]});
+  assert.equal(ba.status,200,JSON.stringify(ba.j));assert.equal(bb.status,200);
+  const ua=ba.j.result.item.u,ub=bb.j.result.item.u;
+  const own=await call('/api/owners?id='+ib.id,null,A);assert.ok(own.j.owners.some(o=>o.nick==='교환B'));
+  const pl=await call('/api/player?nick='+encodeURIComponent('교환B'),null,A);assert.equal(pl.j.inv[0].u,ub);
+  const p=await op(A,'tradePropose',{to:'교환B',give:[ua],get:[ub],msg:'바꿔요'});assert.equal(p.status,200,JSON.stringify(p.j));
+  const lb=await call('/api/trades',null,B);const t=lb.j.trades.find(x=>x.id===p.j.result.id);assert.equal(t.st,'open');assert.equal(t.live,true);
+  assert.equal((await op(A,'tradeRespond',{id:t.id,ok:true})).status,400); // 보낸 사람은 수락 못 함
+  const ok=await op(B,'tradeRespond',{id:t.id,ok:true});assert.equal(ok.status,200,JSON.stringify(ok.j));
+  assert.equal(ok.j.state.inv[0].id,ia.id);
+  const sa=(await call('/api/state',null,A)).j.state;assert.equal(sa.inv[0].id,ib.id);assert.equal(sa.inv[0].via,'교환');
+  // 다시 제안 → 거절
+  const p2=await op(A,'tradePropose',{to:'교환B',give:[sa.inv[0].u],get:[ok.j.state.inv[0].u]});
+  const no=await op(B,'tradeRespond',{id:p2.j.result.id,ok:false});assert.equal(no.j.result.st,'declined');
+  // 제안 → 취소
+  const p3=await op(A,'tradePropose',{to:'교환B',give:[sa.inv[0].u],get:[ok.j.state.inv[0].u]});
+  const c=await op(A,'tradeCancel',{id:p3.j.result.id});assert.equal(c.j.result.st,'canceled');
+  // 나 자신, 없는 상대
+  assert.equal((await op(A,'tradePropose',{to:'교환A',give:[sa.inv[0].u],get:[sa.inv[0].u]})).status,400);
+  assert.equal((await op(A,'tradePropose',{to:'없는사람',give:[sa.inv[0].u],get:[1]})).status,400);
+});

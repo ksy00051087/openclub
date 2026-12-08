@@ -5,7 +5,7 @@ import {BY,IT,openAt,winLen,dropKey,crowd,applicants,stockOf,raffleChance,sizeSh
 
 export const START=300000,DAILY=100000;
 export function newState(nick=''){return {v:2,nick,coins:START,day:'',inv:[],raf:[],prac:{},seq:0,dex:{},log:[],tk:null,
-  st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0}}}
+  st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0,trades:0}}}
 const dayOf=t=>{const d=new Date(t+9*36e5);return d.toISOString().slice(0,10)}; // 한국 날짜
 export class GameError extends Error{}
 const fail=m=>{throw new GameError(m)};
@@ -104,3 +104,38 @@ export {worth};
 // 등급: 총자산 기준
 export const TIERS=[[0,'새벽 줄서기 입문','#9a9c9e'],[500000,'번호표 수집가','#b5793d'],[1500000,'오픈런 단골','#3a8ad8'],[5000000,'리셀 고수','#7a4cc2'],[20000000,'한정판 큰손','#e5383b'],[100000000,'전설의 오픈러너','#d9a400']];
 export const tierOf=w=>{let r=TIERS[0];for(const t of TIERS)if(w>=t[0])r=t;return r};
+
+// ---------- 물물교환 ----------
+// 물건 ↔ 물건만. 포인트는 오가지 않는다. 제안은 24시간 유효, 수락하는 순간 양쪽 보관함에 그대로 있어야 성사
+export const TRADE={max:6,ttl:24*36e5,open:10};
+const snap=o=>({u:o.u,id:o.id,sz:o.sz,s:o.s,t:o.t});
+export const tradeVal=(L,now)=>L.reduce((a,o)=>{const it=BY[o.id];return a+(!it||expired(o,it,now)?0:bid(it,now,o.sz))},0);
+function pickInv(S,us,who){
+  const L=[...new Set((us||[]).map(Number))];
+  if(!L.length)fail(`${who} 물건을 하나 이상 골라주세요`);if(L.length>TRADE.max)fail(`한쪽에 ${TRADE.max}개까지 올릴 수 있어요`);
+  return L.map(u=>{const o=S.inv.find(x=>x.u===u);if(!o)fail(`${who} 물건 중 이미 없는 게 있어요`);return o});
+}
+// SA: 제안하는 사람, SB: 받는 사람. give = SA가 줄 물건, get = SB에게서 받을 물건
+export function tradeMake(SA,SB,give,get,msg,now,id){
+  if(SA===SB||SA.nick===SB.nick)fail('나 자신과는 교환할 수 없어요');
+  const g=pickInv(SA,give,'줄'),w=pickInv(SB,get,'받을');
+  const tr={id,from:SA.nick,to:SB.nick,give:g.map(snap),get:w.map(snap),msg:String(msg||'').replace(/[\u0000-\u001f]/g,'').slice(0,80),st:'open',t:now,vg:tradeVal(g,now),vw:tradeVal(w,now)};
+  note(SB,'trade','교환 제안이 왔어요',`${SA.nick}님: ${g.map(o=>BY[o.id].n).join(', ')} ↔ 내 ${w.map(o=>BY[o.id].n).join(', ')}`,null,now);
+  return tr;
+}
+export const tradeLive=(S,L)=>L.every(x=>S.inv.some(o=>o.u===x.u&&o.id===x.id));
+// 수락: 양쪽 물건을 맞바꾼다. 받은 물건의 매입가는 교환 시점 판매가로 기록 (이후 손익 계산용)
+export function tradeSwap(SA,SB,tr,now){
+  if(tr.st!=='open')fail('이미 끝난 제안이에요');
+  if(now-tr.t>TRADE.ttl){tr.st='expired';fail('기한(24시간)이 지난 제안이에요')}
+  if(!tradeLive(SA,tr.give)||!tradeLive(SB,tr.get)){tr.st='failed';fail('제안에 올라간 물건 중 이미 팔렸거나 교환된 게 있어요')}
+  const move=(F,T,L)=>{for(const x of L){const k=F.inv.findIndex(o=>o.u===x.u),o=F.inv.splice(k,1)[0],it=BY[o.id];
+    addInv(T,{u:++T.seq,id:o.id,sz:o.sz,s:o.s,paid:expired(o,it,now)?0:bid(it,now,o.sz),t:it.cat==='food'?o.t:now,via:'교환'})}};
+  move(SA,SB,tr.give);move(SB,SA,tr.get);tr.st='done';tr.end=now;
+  for(const S of [SA,SB])S.st.trades=(S.st.trades||0)+1;
+  note(SA,'trade','교환 성사!',`${tr.to}님이 수락했어요 · ${tr.get.map(o=>BY[o.id].n).join(', ')} 받음`,tr.get[0].id,now);
+  note(SB,'trade','교환 완료',`${tr.from}님에게서 ${tr.give.map(o=>BY[o.id].n).join(', ')} 받음`,tr.give[0].id,now);
+  return tr;
+}
+export function tradeDecline(SA,tr,now,why){if(tr.st!=='open')fail('이미 끝난 제안이에요');tr.st='declined';tr.end=now;
+  note(SA,'lose','교환 거절',`${tr.to}님이 ${why||'제안을 거절했어요'}`,tr.get[0]?.id,now);return tr}

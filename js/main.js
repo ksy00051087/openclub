@@ -128,7 +128,9 @@ function renderHeader(){
 function feedText(f){const it=BY[f.id];if(!it)return '';
   return f.kind==='win'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b> ${f.raf?'추첨 당첨':'구매 성공'} #${won(f.serial)}`
     :f.kind==='sell'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b>을 ${P(f.price)}에 판매`
-    :f.kind==='buy'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b>을 ${P(f.price)}에 구매`:'';}
+    :f.kind==='buy'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b>을 ${P(f.price)}에 구매`
+    :f.kind==='raffle'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b> 추첨 당첨 #${won(f.serial)}`
+    :f.kind==='trade'?`<span class="who">${esc(f.nick)}</span>님과 ${esc(f.with||'')}님 물물교환 성사 · <b>${esc(it.n)}</b>`:'';}
 let tickN=0;
 function rollTicker(){const L=E.feedItems;if(!L.length){$('ticker').innerHTML=`<div>🎟 드롭이 열리면 누가 뭘 샀는지 여기 떠요</div>`;return}
   const f=L[tickN++%Math.min(L.length,8)];$('ticker').innerHTML=`<div data-id="${f.id}">🔥 ${feedText(f)} <span class="muted">· ${ago(f.t)}</span></div>`}
@@ -203,16 +205,18 @@ async function renderRank(){
   const L=rankCache,me=L.findIndex(r=>r.me);
   V.innerHTML=`<h2 class="sec" style="margin-top:4px">총자산 랭킹 <small>${E.mode==='remote'?'실제 플레이어 · 10초마다 갱신':'오프라인 모드 · 가상의 경쟁자'}</small></h2>
     ${me>=0?`<div class="box" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center"><span>내 순위 <b class="num" style="font-size:22px;color:var(--hot)">${me+1}위</b> / ${L.length}명</span><span class="num" style="font-size:18px">${P(L[me].worth)}</span></div>`:''}
-    <div class="rows">${L.slice(0,100).map((r,i)=>{const t=tierOf(r.worth);return `<div class="row rank" style="grid-template-columns:30px minmax(0,1fr) auto;${r.me?'border-color:var(--hot)':''}"><span class="rk">${i+1}</span><div><div class="nm">${esc(r.nick)}${r.me?' <span class="tag live" style="font-size:10px">나</span>':''}</div><div class="br" style="color:${t[2]}">${t[1]}</div></div><div class="r"><span class="num">${P(r.worth)}</span>${r.items!=null?`<span class="muted">보관 ${r.items}개</span>`:''}</div></div>`}).join('')}</div>
+    <div class="rows">${L.slice(0,100).map((r,i)=>{const t=tierOf(r.worth);return `<div class="row rank" ${r.me?'':`data-pl="${esc(r.nick)}"`} style="grid-template-columns:30px minmax(0,1fr) auto;${r.me?'border-color:var(--hot)':''}"><span class="rk">${i+1}</span><div><div class="nm">${esc(r.nick)}${r.me?' <span class="tag live" style="font-size:10px">나</span>':''}</div><div class="br" style="color:${t[2]}">${t[1]}</div></div><div class="r"><span class="num">${P(r.worth)}</span>${r.me?'':'<span class="muted">교환 제안 ›</span>'}</div></div>`}).join('')}</div>
     <p class="note">등급: ${TIERS.map(t=>`${t[1]} ${t[0]?won(t[0]/10000)+'만P':''}`).join(' → ')}</p>`;
 }
+
+$('v-rank').addEventListener('click',e=>{const r=e.target.closest('[data-pl]');if(r)openTrade(r.dataset.pl)});
 
 // ---------- MY ----------
 let myTab='inv',dexCat='all';
 function renderMy(){
   const s=S(),n=now(),w=worth(s,n),t=tierOf(w),ti=TIERS.indexOf(t),nx=TIERS[ti+1];
   const invV=s.inv.reduce((a,o)=>a+(expired(o,BY[o.id],n)?0:bid(BY[o.id],n,o.sz)),0),paid=s.inv.reduce((a,o)=>a+o.paid,0);
-  const got=IT.filter(i=>s.dex[i.id]).length,wait=s.raf.filter(r=>r.st==='wait').length;
+  const got=IT.filter(i=>s.dex[i.id]).length,wait=s.raf.filter(r=>r.st==='wait').length,tin=(E.tradeList||[]).filter(t=>t.st==='open'&&t.to===s.nick).length;
   let body='';
   if(myTab==='inv'){
     body=s.inv.length?`<div class="inv">${s.inv.slice().reverse().map(o=>{const it=BY[o.id],ex=expired(o,it,n),v=ex?0:bid(it,n,o.sz),pl=v-o.paid;
@@ -223,6 +227,8 @@ function renderMy(){
     const L=s.raf.slice().sort((a,b)=>b.at-a.at);
     body=L.length?`<div class="rows">${L.map(r=>{const it=BY[r.id];const st=r.st==='wait'?`<span class="tag soft">발표 <span data-cd="${r.ann}">${mmss(r.ann-n)}</span></span>`:r.st==='win'?'<span class="tag ok">당첨</span>':r.st==='nofund'?'<span class="tag soft">결제 실패</span>':'<span class="tag soft">미당첨</span>';
       return rowHTML(it,st,`<div class="meta">${r.sz!=='ONE'?r.sz+' · ':''}당첨 확률 ${(r.ch*100).toFixed(1)}% · 응모 ${won(r.app)}명</div>`)}).join('')}</div>`:`<div class="empty">응모 내역이 없어요. 응모 상품은 여러 개 동시에 넣을 수 있어요.</div>`;
+  }else if(myTab==='trade'){
+    body=tradesHTML();
   }else if(myTab==='dex'){
     const cats=Object.keys(CATS);
     body=`<div class="dexsum">${[['all','전체'],...cats.map(k=>[k,CATS[k].n])].map(([k,v])=>{const a=IT.filter(i=>k==='all'||i.cat===k),g=a.filter(i=>s.dex[i.id]).length;return `<button data-dc="${k}" aria-pressed="${dexCat===k}"><b>${v}</b>${g} / ${a.length}<div class="hype"><i style="width:${g/a.length*100}%"></i></div></button>`}).join('')}</div>
@@ -239,12 +245,13 @@ function renderMy(){
       <div class="w num">${P(w)}</div><div class="sm">총자산 = 포인트 ${P(s.coins)} + 보관함 판매가 ${P(invV)}</div>
       ${nx?`<div class="bar"><i style="width:${Math.min(100,(w-t[0])/(nx[0]-t[0])*100)}%"></i></div><div class="sm">다음 등급 '${nx[1]}'까지 ${P(nx[0]-w)}</div>`:''}</div>
     <div class="kv"><div>보관함<b>${s.inv.length}개</b></div><div>평가손익<b class="${invV-paid>=0?'up':'dn'}">${invV-paid>=0?'+':''}${won(invV-paid)}</b></div><div>도감<b>${got}/${IT.length}</b></div>
-      <div>선착순 성공<b>${s.st.wins}/${s.st.drops}</b></div><div>추첨 당첨<b>${s.st.rwins}/${s.st.raffles}</b></div><div>최고 수익<b>${won(s.st.best)}</b></div></div>
-    <div class="seg" style="margin-top:14px">${[['inv','보관함'],['raf','응모 내역'+(wait?` ${wait}`:'')],['dex','도감'],['set','설정']].map(([k,v])=>`<button data-my="${k}" aria-selected="${myTab===k}">${v}</button>`).join('')}</div>${body}`);
+      <div>선착순 성공<b>${s.st.wins}/${s.st.drops}</b></div><div>추첨 당첨<b>${s.st.rwins}/${s.st.raffles}</b></div><div>최고 수익<b>${won(s.st.best)}</b></div><div>교환 성사<b>${s.st.trades||0}회</b></div></div>
+    <div class="seg" style="margin-top:14px">${[['inv','보관함'],['raf','응모'+(wait?` ${wait}`:'')],['trade','교환'+(tin?` ${tin}`:'')],['dex','도감'],['set','설정']].map(([k,v])=>`<button data-my="${k}" aria-selected="${myTab===k}">${v}</button>`).join('')}</div>${body}`);
 }
 const sellArm={};
 $('v-my').addEventListener('click',async e=>{
   const m=e.target.closest('[data-my]');if(m){myTab=m.dataset.my;lim=48;renderMy();return}
+  if(myTab==='trade'&&await tradeAct(e))return;
   const dc=e.target.closest('[data-dc]');if(dc){dexCat=dc.dataset.dc;renderMy();return}
   const sb=e.target.closest('[data-sell]');if(sb){e.stopPropagation();await sellFlow(+sb.dataset.sell,sb);return}
   if(e.target.closest('#nickBtn,#nick2'))askNick(true);
@@ -255,6 +262,71 @@ $('v-my').addEventListener('click',async e=>{
 async function sellFlow(u,btn){
   if(sellArm[u]&&now()-sellArm[u]<3000){delete sellArm[u];const r=await act('sell',{u});if(r){toast(r.price?`${BY[r.item.id].n} ${P(r.price)}에 판매했어요`:'버렸어요');renderView(true);if(D)drawDetail(true)}return}
   sellArm[u]=now();btn.textContent='한 번 더 누르면 판매';btn.classList.add('hot');setTimeout(()=>{if(sellArm[u]){delete sellArm[u];renderView(true);if(D)drawDetail(true)}},3000);
+}
+
+// ---------- 물물교환 ----------
+// 물건 ↔ 물건만. 상대 진열장에서 받을 물건, 내 보관함에서 줄 물건을 골라 제안 → 상대가 수락하면 맞바꿈
+const vOf=o=>{const it=BY[o.id];return !it||expired(o,it,now())?0:bid(it,now(),o.sz)};
+const sumV=L=>L.reduce((a,o)=>a+vOf(o),0);
+let TX=null;
+async function openTrade(nick,pre=[]){
+  if(nick===S().nick)return;
+  let p;try{p=await E.player(nick)}catch(e){toast(e.message);return}
+  TX={to:nick,their:p.inv.slice(),get:new Set(),give:new Set()};
+  for(const id of pre){const o=TX.their.find(x=>x.id===id&&!TX.get.has(x.u));if(o)TX.get.add(o.u)}
+  const t=tierOf(p.worth);
+  const card=(o,side)=>{const it=BY[o.id];if(!it)return '';return `<button class="txi" data-side="${side}" data-tu="${o.u}" aria-pressed="${(side==='get'?TX.get:TX.give).has(o.u)}">${art(it)}<span class="nm">${esc(it.n)}</span><span class="sz">${o.sz!=='ONE'?o.sz+' · ':''}#${won(o.s)}</span><b class="num">${P(vOf(o))}</b></button>`};
+  const mine=S().inv.slice().sort((a,b)=>vOf(b)-vOf(a)),their=TX.their.slice().sort((a,b)=>vOf(b)-vOf(a));
+  modal(`<h3>${esc(nick)}님과 물물교환</h3><p class="muted" style="margin:0 0 10px"><span style="color:${t[2]};font-weight:800">${t[1]}</span> · 총자산 ${P(p.worth)} · 보관함 ${their.length}개</p>
+    <div class="txsec"><h4>받을 물건 <small id="txGetN"></small></h4>${their.length?`<div class="txg">${their.map(o=>card(o,'get')).join('')}</div>`:'<p class="muted">보관함이 비어 있어요.</p>'}</div>
+    <div class="txsec"><h4>줄 물건 <small id="txGiveN"></small></h4>${mine.length?`<div class="txg">${mine.map(o=>card(o,'give')).join('')}</div>`:'<p class="muted">내 보관함이 비어 있어요. 드롭에서 먼저 물건을 얻어 오세요.</p>'}</div>
+    <div class="txsum" id="txSum"></div>
+    <input class="fld" id="txMsg" maxlength="80" placeholder="한마디 남기기 (선택)">
+    <div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="txGo">제안 보내기</button></div>
+    <p class="note" style="margin:8px 0 0">포인트는 오가지 않아요. 상대가 수락하는 순간 두 보관함에 그대로 있어야 성사되고, 제안은 24시간 동안 유효해요.</p>`,
+  m=>{
+    m.onclick=e=>{const b=e.target.closest('.txi');if(!b)return;const set=b.dataset.side==='get'?TX.get:TX.give,u=+b.dataset.tu;
+      if(set.has(u))set.delete(u);else{if(set.size>=6){toast('한쪽에 6개까지 올릴 수 있어요');return}set.add(u)}b.setAttribute('aria-pressed',set.has(u));txSum()};
+    m.querySelector('#txGo').onclick=async()=>{if(!TX.get.size||!TX.give.size){toast('받을 물건과 줄 물건을 하나 이상 골라주세요');return}
+      const btn=m.querySelector('#txGo');btn.disabled=true;
+      const r=await act('tradePropose',{to:TX.to,give:[...TX.give],get:[...TX.get],msg:m.querySelector('#txMsg').value});
+      btn.disabled=false;if(r){closeModal();toast(`${TX.to}님에게 교환을 제안했어요`);myTab='trade';if(cur==='my')renderMy()}};
+    txSum();
+  },()=>{TX=null;$('modalBody').onclick=null});
+}
+function txSum(){if(!TX)return;
+  const g=TX.their.filter(o=>TX.get.has(o.u)),m=S().inv.filter(o=>TX.give.has(o.u)),vg=sumV(g),vm=sumV(m);
+  $('txGetN').textContent=TX.get.size?`${TX.get.size}개 · ${P(vg)}`:'상대 진열장에서 고르세요';
+  $('txGiveN').textContent=TX.give.size?`${TX.give.size}개 · ${P(vm)}`:'내 보관함에서 고르세요';
+  const tot=vg+vm||1,r=vm/tot,diff=vm-vg;
+  const hint=!g.length||!m.length?'양쪽에서 하나 이상 골라주세요':Math.abs(diff)<tot*0.06?'거의 비슷한 가치예요. 받아줄 가능성이 높아요'
+    :diff<0?`내가 ${P(-diff)} 이득 · 상대가 거절할 수도 있어요`:`상대가 ${P(diff)} 이득 · 수락할 가능성이 높아요`;
+  $('txSum').innerHTML=`<div class="txbar"><span>받음 <b class="num">${P(vg)}</b></span><span>⇄</span><span>줌 <b class="num">${P(vm)}</b></span></div><div class="txmeter"><i style="width:${(1-r)*100}%"></i></div><small>${hint}</small>`;
+}
+const TXST={open:['대기 중','soft'],done:['성사','ok'],declined:['거절됨','soft'],canceled:['취소됨','soft'],failed:['무산','soft'],expired:['기한 만료','soft']};
+function tradesHTML(){
+  const me=S().nick,L=(E.tradeList||[]).slice().sort((a,b)=>(b.st==='open')-(a.st==='open')||b.t-a.t),n=now();
+  if(!L.length)return `<div class="empty">아직 교환 기록이 없어요.<br>랭킹에서 다른 사람을 누르거나, 제품 상세의 '가진 사람'에서 교환을 제안해 보세요.</div>`;
+  const thumbs=list=>`<div class="trt">${list.map(o=>{const it=BY[o.id];return it?`<span class="th" data-id="${o.id}" title="${esc(it.n)}">${art(it)}<small>${o.sz!=='ONE'?o.sz:''}</small></span>`:''}).join('')}</div>`;
+  const names=list=>list.map(o=>BY[o.id]?.n).filter(Boolean).join(', ');
+  return `<div class="trades">${L.map(t=>{const inc=t.to===me,[st,cls]=TXST[t.st]||[t.st,'soft'],recv=inc?t.give:t.get,send=inc?t.get:t.give,vr=sumV(recv),vs=sumV(send),bad=t.live===false;
+    return `<div class="trd ${t.st==='open'&&inc?'hl':''}"><div class="trh"><b>${inc?`${esc(t.from)}님의 제안`:`${esc(t.to)}님에게 보낸 제안`}</b><span class="tag ${cls}">${bad&&t.st==='open'?'물건 바뀜':st}</span></div>
+      <div class="trx"><div><small>받을 것 · ${P(vr)}</small>${thumbs(recv)}<p>${esc(names(recv))}</p></div><span class="arr">⇄</span><div><small>줄 것 · ${P(vs)}</small>${thumbs(send)}<p>${esc(names(send))}</p></div></div>
+      ${t.msg?`<p class="trm">“${esc(t.msg)}”</p>`:''}
+      <div class="trf"><small class="muted">${ago(t.t)}${t.st==='open'?` · 남은 시간 ${mmss(t.t+864e5-n)}`:''} · <span class="${vr>=vs?'up':'dn'}">${vr>=vs?'내가 ':'상대가 '}${P(Math.abs(vr-vs))} 이득</span></small>
+      ${t.st==='open'?(inc?`<span><button class="btn sm ghost" data-trn="${t.id}">거절</button> <button class="btn sm hot" data-try="${t.id}">수락</button></span>`:`<button class="btn sm ghost" data-trc="${t.id}">취소</button>`)
+        :t.st==='done'?`<button class="btn sm ghost" data-trp="${esc(inc?t.from:t.to)}">또 제안</button>`:''}</div></div>`}).join('')}</div>`;
+}
+async function tradeAct(e){
+  const y=e.target.closest('[data-try]'),nb=e.target.closest('[data-trn]'),c=e.target.closest('[data-trc]'),p=e.target.closest('[data-trp]'),th=e.target.closest('.trd [data-id]');
+  if(th){e.stopPropagation();openDetail(th.dataset.id);return true}
+  if(y){e.stopPropagation();const t=E.tradeList.find(x=>x.id===y.dataset.try);
+    confirmBox('교환을 수락할까요?',`${t.give.map(o=>BY[o.id].n).join(', ')}을(를) 받고, 내 ${t.get.map(o=>BY[o.id].n).join(', ')}을(를) 줘요. 되돌릴 수 없어요.`,'수락',async()=>{
+      const r=await act('tradeRespond',{id:t.id,ok:true});if(r){burst();toast('교환 성사! 보관함을 확인해 보세요')}renderMy()});return true}
+  if(nb){e.stopPropagation();if(await act('tradeRespond',{id:nb.dataset.trn,ok:false}))toast('제안을 거절했어요');renderMy();return true}
+  if(c){e.stopPropagation();if(await act('tradeCancel',{id:c.dataset.trc}))toast('제안을 취소했어요');renderMy();return true}
+  if(p){e.stopPropagation();openTrade(p.dataset.trp);return true}
+  return false;
 }
 
 // ---------- 상세 시트 ----------
@@ -268,9 +340,11 @@ function openDetail(id){
     ${art(it,'dart')}<div class="dbrand">${esc(it.br)}</div><div class="dname">${esc(it.n)}</div>
     <div class="dmeta">${it.mode==='raffle'?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${it.model?`<span class="tag soft">${esc(it.model)}</span>`:''}<span class="tag soft">인기도 ${it.pop}</span><span class="tag ok" id="dGot" hidden>도감 등록</span></div>
     <div class="hype"><i style="width:${it.pop}%"></i></div><p class="note">${esc(it.note)}</p>
-    <div id="dPrice"></div><div class="dbox" id="dDrop"></div><div class="dbox" id="dChart"></div><div class="dbox" id="dTrade"></div><div class="dbox" id="dMine"></div><div class="dbox" id="dRel"></div>
+    <div id="dPrice"></div><div class="dbox" id="dDrop"></div><div class="dbox" id="dChart"></div><div class="dbox" id="dTrade"></div><div class="dbox" id="dMine"></div><div class="dbox" id="dOwn"></div><div class="dbox" id="dRel"></div>
     <p class="note" style="text-align:center"><button class="btn sm ghost" data-img="${it.id}">내 사진으로 바꾸기</button></p>`;
   $('sheetBody').scrollTop=0;drawDetail(true);$('shX').focus();
+  $('dOwn').innerHTML='<h3>가진 사람 <small>물물교환</small></h3><p class="note" style="margin:0">불러오는 중…</p>';
+  E.owners(id).then(L=>{if(!D||D.id!==id)return;$('dOwn').innerHTML=`<h3>가진 사람 <small>${L.length?L.length+'명 · 내 물건과 바꿔 보세요':'물물교환'}</small></h3>`+(L.length?`<div class="owners">${L.slice(0,12).map(o=>`<div class="mrow"><span><b>${esc(o.nick)}</b>${[o.sz.filter(z=>z!=='ONE').join(', '),o.n>1?o.n+'개':''].filter(Boolean).map(x=>' · '+x).join('')}</span><button class="btn sm ghost" data-own="${esc(o.nick)}">교환 제안</button></div>`).join('')}</div>`:'<p class="note" style="margin:0">아직 이 제품을 가진 다른 플레이어가 없어요.</p>')}).catch(()=>{if(D&&D.id===id)$('dOwn').hidden=true});
 }
 function closeDetail(){D=null;$('sheet').hidden=true;document.body.style.overflow='';renderView(true)}
 function drawDetail(all){
@@ -323,6 +397,7 @@ $('sheet').onclick=async e=>{
   const z=e.target.closest('[data-sz]');if(z){D.sz=z.dataset.sz;drawDetail(true);return}
   const bu=e.target.closest('[data-buy]');if(bu){if(!D.sz){toast('사이즈를 먼저 골라주세요');return}const x=await act('buy',{id:it.id,sz:D.sz});if(x){toast(`${it.n} ${P(x.price)}에 구매했어요`);D.h={};drawDetail(true)}return}
   const se=e.target.closest('[data-sell]');if(se){await sellFlow(+se.dataset.sell,se);return}
+  const ow=e.target.closest('[data-own]');if(ow){const id=it.id;closeDetail();openTrade(ow.dataset.own,[id]);return}
   const im=e.target.closest('[data-img]');if(im){pickImg(it.id);return}
   const pr=e.target.closest('[data-prac]');if(pr){startPractice(pr.dataset.prac);return}
   const rm=e.target.closest('[data-room]');if(rm){openRoom(it);return}
@@ -426,7 +501,7 @@ function burst(){const c=document.createElement('div');c.className='confetti';co
 
 // ---------- 모달 ----------
 let modalOnClose=null;
-function modal(html,setup,onClose){$('modalBody').innerHTML=html;$('modal').hidden=false;modalOnClose=onClose||null;if(setup)setup($('modalBody'))}
+function modal(html,setup,onClose){$('modalBody').onclick=null;$('modalBody').innerHTML=html;$('modal').hidden=false;modalOnClose=onClose||null;if(setup)setup($('modalBody'))}
 function closeModal(){$('modal').hidden=true;const f=modalOnClose;modalOnClose=null;if(f)f()}
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')||e.target.closest('[data-close]'))closeModal()});
 function confirmBox(title,body,ok,fn){modal(`<h3>${esc(title)}</h3><p class="muted">${esc(body)}</p><div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="cfOk">${esc(ok)}</button></div>`,m=>{m.querySelector('#cfOk').onclick=()=>{closeModal();fn()}})}
@@ -440,7 +515,7 @@ function nextResult(){
     $('rb').innerHTML=`<p class="muted">${w?`#${won(r.serial)} · 발매가 ${P(it.price)} 결제 완료 · 지금 팔면 ${P(bid(it,now(),r.sz))}`:r.st==='nofund'?'당첨됐지만 포인트가 부족했어요':`당첨 확률 ${(r.ch*100).toFixed(1)}% · 응모 ${won(r.app)}명`}</p><button class="btn wide ${w?'hot':''}" data-close>${RQ.length?'다음 발표 보기':'확인'}</button>`},1400);
 }
 $('bell').onclick=()=>{const L=S().log;
-  modal(`<h3>알림</h3>${L.length?`<div class="log">${L.map(l=>`<div class="li ${l.read?'':'unread'}" ${l.id?`data-li="${l.id}"`:''}><span class="ic">${l.kind==='win'?'🎉':l.kind==='bonus'?'🎁':'📭'}</span><div><b>${esc(l.title)}</b>${esc(l.body)}<br><small>${ago(l.t)}</small></div></div>`).join('')}</div>`:'<p class="muted">아직 알림이 없어요.</p>'}<button class="btn wide ghost" data-close>닫기</button>`,
+  modal(`<h3>알림</h3>${L.length?`<div class="log">${L.map(l=>`<div class="li ${l.read?'':'unread'}" ${l.id?`data-li="${l.id}"`:''}><span class="ic">${l.kind==='win'?'🎉':l.kind==='bonus'?'🎁':l.kind==='trade'?'🔁':'📭'}</span><div><b>${esc(l.title)}</b>${esc(l.body)}<br><small>${ago(l.t)}</small></div></div>`).join('')}</div>`:'<p class="muted">아직 알림이 없어요.</p>'}<button class="btn wide ghost" data-close>닫기</button>`,
     m=>{m.querySelector('.log')?.addEventListener('click',e=>{const li=e.target.closest('[data-li]');if(li){closeModal();openDetail(li.dataset.li)}})});
   if(L.some(l=>!l.read))act('read').then(renderHeader);
 };
@@ -477,7 +552,11 @@ async function boot(){
   const srv=off?null:await pickServer();
   if(srv){try{E=new RemoteEngine(srv);const st=await E.init();if(!st){E.needJoin=true;E.state={nick:'',coins:300000,inv:[],raf:[],log:[],dex:{},prac:{},st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0}}}}catch(e){console.warn(e);E=null}}
   if(!E){E=new LocalEngine();await E.init()}
-  E.on((type,data)=>{if(type==='state'){renderHeader();if(cur==='my'||cur==='home')renderView()}if(type==='results')queueResults(data);if(type==='feed'&&sec>1&&data.me==null)rollTicker();if(type==='conn')renderHeader();if(type==='rooms'&&Q)drawQ()});
+  E.on((type,data)=>{if(type==='state'){renderHeader();if(cur==='my'||cur==='home')renderView()}if(type==='results')queueResults(data);if(type==='feed'&&sec>1&&data.me==null)rollTicker();if(type==='conn')renderHeader();if(type==='rooms'&&Q)drawQ();
+    if(type==='trades'&&cur==='my')renderMy();
+    if(type==='tradeNew')toast(`🔁 ${data.from}님이 교환을 제안했어요 · MY › 교환`);
+    if(type==='tradeDone')toast(data.st==='done'?`🔁 ${data.to}님이 교환을 수락했어요!`:data.st==='declined'?`${data.to}님이 교환을 거절했어요`:data.st==='failed'?'물건이 바뀌어 교환이 무산됐어요':'교환 제안이 끝났어요');
+    if(type==='tradeDone'&&data.st==='done')burst()});
   drawFilters();go('home');rollTicker();
   if(!S().nick||E.needJoin)askNick(false);else afterInit();
 }

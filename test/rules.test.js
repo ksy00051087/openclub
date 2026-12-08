@@ -46,3 +46,17 @@ test('시세: 20초 버킷 안에서는 같은 값, 하루 동안 지그재그�
   for(let k=1;k<288;k++){const d=mkt(it,t0+k*3e5)-mkt(it,t0+(k-1)*3e5);if(!d)continue;const s=Math.sign(d);if(prev&&s!==prev)flips++;prev=s;n++}
   assert.ok(flips/n<0.45,`방향 전환 비율 ${(flips/n).toFixed(2)}`);
 });
+
+test('물물교환: 맞바꾸고, 물건이 바뀌면 무산', ()=>{
+  const now=Date.now(),A=R.newState('에이'),B=R.newState('비');
+  const [x,y,z]=IT.filter(i=>i.cat!=='food').slice(0,3);
+  A.inv.push({u:++A.seq,id:x.id,sz:sizes(x)[0],s:1,paid:1,t:now});B.inv.push({u:++B.seq,id:y.id,sz:sizes(y)[0],s:2,paid:1,t:now},{u:++B.seq,id:z.id,sz:sizes(z)[0],s:3,paid:1,t:now});
+  assert.throws(()=>R.tradeMake(A,B,[],[1],'',now,'t0'),/하나 이상/);
+  const tr=R.tradeMake(A,B,[1],[1,2],'안녕',now,'t1');
+  assert.equal(B.log[0].kind,'trade');
+  R.tradeSwap(A,B,tr,now+1000);
+  assert.equal(tr.st,'done');assert.deepEqual(A.inv.map(o=>o.id).sort(),[y.id,z.id].sort());assert.deepEqual(B.inv.map(o=>o.id),[x.id]);
+  assert.ok(A.inv.every(o=>o.via==='교환')&&A.dex[y.id]);
+  const tr2=R.tradeMake(B,A,[B.inv[0].u],[A.inv[0].u],'',now,'t2');A.inv.shift();
+  assert.throws(()=>R.tradeSwap(B,A,tr2,now),/이미/);assert.equal(tr2.st,'failed');
+});

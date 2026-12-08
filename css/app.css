@@ -181,7 +181,7 @@ h2.sec button{font-size:13px;color:var(--mute);font-weight:700}
 .rel .card{flex:none;width:118px}
 .hype{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:4px}.hype i{display:block;height:100%;background:linear-gradient(90deg,#ffb347,var(--hot))}
 .note{font-size:12px;color:var(--mute);margin:8px 0 0}
-.minel{display:grid;gap:6px}.minel .mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;border-top:1px solid var(--line);padding-top:8px}
+.minel,.owners{display:grid;gap:6px}.minel .mrow,.owners .mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;border-top:1px solid var(--line);padding-top:8px}
 
 /* 대기실 */
 .q{position:fixed;inset:0;z-index:30;background:#111014;color:#f4efe6;overflow:auto}
@@ -276,3 +276,28 @@ h2.sec button{font-size:13px;color:var(--mute);font-weight:700}
 .wake b::before{content:'';display:block;width:34px;height:34px;margin:0 auto 14px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wk 0.8s linear infinite}
 .wake button{margin-top:10px;padding:8px 14px;border-radius:999px;border:1px solid currentColor;background:none;color:inherit;font:inherit;font-size:13px;opacity:.8}
 @keyframes wk{to{transform:rotate(360deg)}}
+/* 물물교환 */
+.txsec{margin-top:12px}.txsec h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;gap:8px}.txsec h4 small{font-weight:700;color:var(--mute);font-size:12px}
+.txg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:228px;overflow:auto;scrollbar-width:thin;padding:2px}
+.txi{display:grid;gap:2px;justify-items:center;text-align:center;padding:6px 4px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);position:relative}
+.txi .art{width:100%;aspect-ratio:1;border-radius:9px}
+.txi .nm{font-size:11px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.txi .sz{font-size:10px;color:var(--mute)}.txi b{font-size:12px}
+.txi[aria-pressed=true]{border-color:var(--hot);background:color-mix(in srgb,var(--hot) 9%,var(--card))}
+.txi[aria-pressed=true]::after{content:"✓";position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--hot);color:#fff;font-size:12px;font-weight:900;display:grid;place-items:center}
+.txsum{margin:12px 0 8px;padding:10px 12px;border-radius:14px;background:var(--sunk);font-size:12px;color:var(--mute)}
+.txbar{display:flex;justify-content:space-between;align-items:center;color:var(--ink);font-size:13px}.txbar b{font-size:15px}
+.txmeter{height:6px;border-radius:9px;background:var(--hot);overflow:hidden;margin:6px 0}.txmeter i{display:block;height:100%;background:var(--ok);transition:width .2s}
+.trades{display:grid;gap:10px}
+.trd{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.trd.hl{border-color:var(--hot);box-shadow:0 0 0 3px color-mix(in srgb,var(--hot) 14%,transparent)}
+.trh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.trx{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:start;margin-top:10px}
+.trx small{font-size:11px;color:var(--mute);font-weight:700}.trx p{margin:4px 0 0;font-size:11.5px;line-height:1.3;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.trx .arr{align-self:center;font-size:18px;color:var(--mute)}
+.trt{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.trt .th{width:46px;position:relative;cursor:pointer}.trt .th .art{width:46px;height:46px;border-radius:9px}
+.trt .th small{position:absolute;bottom:1px;right:3px;font-size:9px;font-weight:800;color:var(--ink);text-shadow:0 0 3px var(--card)}
+.trm{margin:8px 0 0;font-size:13px;padding:8px 10px;border-radius:10px;background:var(--sunk)}
+.trf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.row.rank[data-pl]{cursor:pointer}

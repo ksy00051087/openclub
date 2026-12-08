@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4efe6">
+<meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141316" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,16 +14,15 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>오픈런 클럽</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="css/app.css">
 <script src="config.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
 <header class="hd">
-  <button class="logo" data-go="home" aria-label="홈으로">오픈런<b>.</b>클럽</button>
+  <button class="logo" data-go="home" aria-label="홈으로">오픈런 클럽<i aria-hidden="true"></i></button>
   <span id="net" class="net" hidden></span>
   <button id="bell" class="icb" aria-label="알림"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" hidden></i></button>
   <button id="wallet" class="wal" data-go="my" aria-label="내 지갑"><span class="num" id="coins">0P</span><small id="worth">총자산 0P</small></button>
@@ -37,9 +37,11 @@
   </section>
   <section id="v-shop" class="view" hidden>
     <div class="fslot"></div>
+    <div id="shopFlash"></div>
     <div class="shopbar"><span id="shopCount" class="muted"></span><label class="sel">정렬 <select id="sort"></select></label></div>
     <div id="shopGrid" class="grid"></div>
   </section>
+  <section id="v-box" class="view" hidden></section>
   <section id="v-rank" class="view" hidden></section>
   <section id="v-my" class="view" hidden></section>
   <div id="more" class="more" aria-hidden="true"></div>
@@ -52,7 +54,8 @@
 <nav id="tabs" class="tabs" role="tablist">
   <button role="tab" data-t="home" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>홈</button>
   <button role="tab" data-t="drops" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 5v12" stroke-dasharray="2 2"/></svg>발매</button>
-  <button role="tab" data-t="shop" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>리셀 샵</button>
+  <button role="tab" data-t="shop" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>리셀</button>
+  <button role="tab" data-t="box" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 5h18v4H3zM12 5v16M12 5c-1.5-3-5-3-5 0s5 0 5 0c1.5-3 5-3 5 0s-5 0-5 0"/></svg>박스</button>
   <button role="tab" data-t="rank" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>랭킹</button>
   <button role="tab" data-t="my" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>MY</button>
 </nav>

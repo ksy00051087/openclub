@@ -10,12 +10,13 @@ import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
 import {makeVapid,sendPush} from './push.js';
 import {cloud} from './cloud.js';
-import {IT,BY,hs,mkt,worth,openAt,dropKey} from '../js/core.js';
+import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks} from '../js/core.js';
+R.setRng(()=>randomInt(1e9)/1e9);
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.6.0';
+const VERSION='0.7.0';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -79,7 +80,7 @@ if(CL){
 
 const users=new Map(); // id → {id,nick,S}
 function load(row){let u=users.get(row.id);if(u)return u;
-  const S=Object.assign(R.newState(row.nick),JSON.parse(row.state));S.st=Object.assign(R.newState().st,S.st||{});
+  const S=R.fixState(Object.assign(R.newState(row.nick),JSON.parse(row.state)));
   S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);
   u={id:row.id,nick:row.nick,S};users.set(row.id,u);return u}
 function prog(u,now=Date.now()){const got=R.progress(u.S,now);if(got.length)toUser(u.id,'ach',got);return got}
@@ -128,9 +129,22 @@ function op(u,name,a={}){
       break}
     case 'fcfsPay':{const tk=S.tk;r=R.fcfsPay(S,now);
       if(r.ok&&tk){const k0=`${tk.key}|${tk.sz}`,d=dropOf(k0);d.w++;dropSave(k0);
-        pushFeed({nick:u.nick,kind:'win',id:tk.id,serial:r.serial,prac:tk.prac?1:0})}
+        pushFeed({nick:u.nick,kind:'win',id:tk.id,serial:r.serial,x:r.x,prac:tk.prac?1:0})}
       break}
     case 'fcfsLeave':r=R.fcfsLeave(S);break;
+    case 'fcfsSwitch':{const tk=S.tk;if(!tk)throw new R.GameError('진행 중인 대기열이 없어요');
+      const k0=`${tk.key}|${a.sz}`,d=dropOf(k0),before=d.e.filter(x=>x.u!==u.id&&x.at<now);
+      r=R.fcfsSwitch(S,a.sz,now,{realAhead:before.length,minPos:before.reduce((m,x)=>Math.max(m,x.pos||0),0),realWon:d.w});
+      d.e.push({u:u.id,at:now,pos:r.pos});dropSave(k0);break}
+    case 'fcfsBoost':r=R.fcfsBoost(S,now);break;
+    case 'retail':r=R.retail(S,a.id,a.sz,now);break;
+    case 'restockBuy':{const it=BY[a.id];if(!it)throw new R.GameError('없는 제품이에요');const w=R.restockNow(it,now,S.prac[a.id]);
+      const k0=w?`${w.key}|${a.sz}`:'',d=w?dropOf(k0):{w:0};
+      r=R.restockBuy(S,a.id,a.sz,now,{realWon:d.w});d.w++;dropSave(k0);
+      pushFeed({nick:u.nick,kind:'restock',id:a.id,x:r.x});break}
+    case 'flashBuy':{const d=dropOf('flash|'+a.key);r=R.flashBuy(S,String(a.key),now,{taken:d.w>0});d.w++;dropSave('flash|'+a.key);
+      pushFeed({nick:u.nick,kind:'flash',id:r.item.id,price:r.price});break}
+    case 'boxOpen':r=R.boxOpen(S,a.box,now);if(r.grade==='legend'||r.item.x)pushFeed({nick:u.nick,kind:'box',id:r.item.id,grade:r.grade,x:r.item.x||0});break;
     case 'raffleEnter':r=R.raffleEnter(S,a.id,a.sz,now);
       {const d=dropOf(r.key+'|raf');d.e.push({u:u.id,at:now,sz:r.sz});dropSave(r.key+'|raf');r.real=d.e.length}
       break;
@@ -168,20 +182,25 @@ setInterval(()=>{
     const out=R.settle(u.S,now,()=>randomInt(1e9)/1e9);
     if(out.length){prog(u,now);persist(u);toUser(u.id,'state',u.S);toUser(u.id,'results',out);
       push(u.id,{title:out.some(r=>r.st==='win')?'🎉 추첨 당첨!':'추첨 결과가 나왔어요',body:out.map(r=>`${BY[r.id].n} ${r.st==='win'?'당첨':'미당첨'}`).join(', '),id:out[0].id,tag:'raf'});
-      for(const r of out)if(r.st==='win')pushFeed({nick:u.nick,kind:'raffle',id:r.id,serial:r.serial,prac:r.prac?1:0})}
+      for(const r of out)if(r.st==='win')pushFeed({nick:u.nick,kind:'raffle',id:r.id,serial:r.serial,x:r.x||0,prac:r.prac?1:0})}
   }
 },1000);
 // ---------- 웹 푸시 ----------
 let vapid=JSON.parse(q.kvGet.get('vapid')?.v||'null');if(!vapid){vapid=makeVapid();q.kvPut.run('vapid',JSON.stringify(vapid))}
 async function push(uid,data){for(const r of q.subOf.all(uid)){const sub=JSON.parse(r.data);if(await sendPush(vapid,sub,data)==='gone')q.subDel.run(sub.endpoint)}}
-// 15초마다: 관심 상품이 1분 안에 열리면 알림 (회차마다 한 번)
+// 5초마다: 관심 상품이 1분 안에 열리면 알림, 관심 상품·품절로 놓친 회차의 취소분이 30초 뒤 풀리면 예고 (회차마다 한 번)
 const sentOpen=new Set();
 setInterval(()=>{const now=Date.now();
-  for(const {uid} of q.subUids.all()){const u=users.get(uid);if(!u||!u.S.watch)continue;
-    for(const id of Object.keys(u.S.watch)){const it=BY[id];if(!it)continue;const t=openAt(it,now),k=uid+dropKey(it,t);
-      if(t-now>0&&t-now<=75e3&&!sentOpen.has(k)){sentOpen.add(k);push(uid,{title:`⏰ 곧 ${it.mode==='raffle'?'응모 시작':'오픈'}`,body:`${it.n} · ${Math.max(1,Math.round((t-now)/1000))}초 뒤`,id,tag:'open-'+id})}}}
+  for(const {uid} of q.subUids.all()){const u=users.get(uid);if(!u)continue;const S=u.S,ids=new Set(Object.keys(S.watch||{}));
+    for(const k of Object.keys(S.rw||{})){if(now-S.rw[k]>3600e3)continue;ids.add(k.split('@')[0])}
+    for(const id of ids){const it=BY[id];if(!it)continue;
+      if(S.watch?.[id]){const t=openAt(it,now),k=uid+dropKey(it,t);
+        if(t-now>0&&t-now<=75e3&&!sentOpen.has(k)){sentOpen.add(k);push(uid,{title:`⏰ 곧 ${it.mode==='raffle'?'응모 시작':'오픈'}`,body:`${it.n} · ${Math.max(1,Math.round((t-now)/1000))}초 뒤`,id,tag:'open-'+id})}}
+      if(it.mode!=='wait')continue;const t0=lastOpen(it,now),key=dropKey(it,t0);if(!S.watch?.[id]&&!S.rw?.[key])continue;
+      for(const w of restocks(it,t0)){const k=uid+w.key;if(now>=w.pre-5e3&&now<w.at&&!sentOpen.has(k)&&!S.got?.[key]){sentOpen.add(k);
+        push(uid,{title:'🔄 취소분이 곧 풀려요',body:`${it.n} · ${Math.max(1,Math.round((w.at-now)/1000))}초 뒤 30초 동안`,id,tag:'rs-'+id})}}}}
   if(sentOpen.size>5000)sentOpen.clear();
-},15e3);
+},5e3);
 
 // 시즌: 매주 월요일 0시(한국)에 지난 시즌 1~3위를 명예의 전당에 남긴다
 let curSeason=+(q.kvGet.get('season')?.v||R.seasonId(Date.now()));
@@ -201,7 +220,8 @@ setInterval(()=>{const now=Date.now(),rooms={};
 // 7초마다: 가상 플레이어 소식 (사람이 적을 때 심심하지 않게)
 setInterval(()=>{const now=Date.now(),slot=Math.floor(now/7000);if(hs('f'+slot)>0.4||!clients.size)return;
   const it=IT[Math.floor(hs('i'+slot)*IT.length)];
-  pushFeed({nick:BOTS[Math.floor(hs('n'+slot)*BOTS.length)]+(10+Math.floor(hs('m'+slot)*89)),kind:hs('k'+slot)<0.55?'win':'sell',id:it.id,serial:1+Math.floor(hs('s'+slot)*it.stock),price:mkt(it,now),bot:1})},7000);
+  const kind=hs('k'+slot)<0.55?'win':'sell',x=hs('x'+slot)<0.04?1:0;
+  pushFeed({nick:BOTS[Math.floor(hs('n'+slot)*BOTS.length)]+(10+Math.floor(hs('m'+slot)*89)),kind,id:it.id,serial:1+Math.floor(hs('s'+slot)*it.stock),price:mkt(it,now)*(x&&kind==='sell'?4:1),x,bot:1})},7000);
 // 하루 지난 드롭 기록 정리
 setInterval(()=>{q.dropOld.run(Date.now()-864e5);drops.clear();q.trOld.run(Date.now()-7*864e5)},36e5);
 setInterval(()=>{const now=Date.now();for(const t of trades.values()){if(t.st==='open'&&now-t.t>R.TRADE.ttl){t.st='expired';t.end=now;trSave(t);trNotify(t,'expired')}
@@ -243,7 +263,7 @@ async function api(req,res,url){
   if(p==='/api/trades'){const L=[...trades.values()].filter(t=>t.a===u.id||t.b===u.id).sort((x,y)=>y.t-x.t).slice(0,60)
       .map(t=>({...pubTrade(t),live:t.st==='open'?R.tradeLive(users.get(t.a).S,t.give)&&R.tradeLive(users.get(t.b).S,t.get):undefined}));return json(res,200,{trades:L})}
   if(p==='/api/player'){const P=userByNick(url.searchParams.get('nick'));if(!P)return json(res,404,{error:'없는 플레이어예요'});
-    return json(res,200,{nick:P.nick,worth:worth(P.S,now),inv:P.S.inv.map(o=>({u:o.u,id:o.id,sz:o.sz,s:o.s,t:o.t})),me:P.id===u.id?1:undefined})}
+    return json(res,200,{nick:P.nick,worth:worth(P.S,now),inv:P.S.inv.map(o=>({u:o.u,id:o.id,sz:o.sz,s:o.s,t:o.t,...(o.x?{x:1}:{})})),me:P.id===u.id?1:undefined})}
   if(p==='/api/owners'){const id=url.searchParams.get('id'),L=[];
     for(const P of users.values()){if(P.id===u.id)continue;const m=P.S.inv.filter(o=>o.id===id);if(m.length)L.push({nick:P.nick,n:m.length,sz:[...new Set(m.map(o=>o.sz))]})}
     return json(res,200,{owners:L.slice(0,30)})}

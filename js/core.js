@@ -4,6 +4,7 @@ import kicks from './data/kicks.js';
 import wear from './data/wear.js';
 import tech from './data/tech.js';
 import life from './data/life.js';
+import more from './data/more.js';
 
 export const CATS={
  kicks:{n:'스니커즈',s:{jordan:'조던',dunk:'덩크·포스',run:'러닝',classic:'클래식·테라스',canvas:'캔버스·스케이트',boot:'부츠·샌들'}},
@@ -32,7 +33,7 @@ function vn(seed,x){const i=Math.floor(x),f=x-i,a=knot(seed,i-1),b=knot(seed,i),
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const IT=[];
 for(const [fid,cat,sub,br,line,k,price,mode,pop,stock,note,est,cws] of [...kicks,...wear,...tech,...life]){
-  cws.forEach((c,j)=>{const [nm,model,col,pa=0,rs=0,pr=0,ak]=c,p=clamp(pop+pa,5,100);
+  [...cws,...(more[fid]||[])].forEach((c,j)=>{const [nm,model,col,pa=0,rs=0,pr=0,ak]=c,p=clamp(pop+pa,5,100);
     IT.push({i:IT.length,id:fid+(j+1),fid,br,line,n:(line+' '+nm).trim(),cat,sub,k:ak||k,c:col.split(' '),pop:p,
       stock:Math.max(rs>=3?3:5,Math.round(stock*(rs>=3?0.35:rs>=2?0.6:1))),price:pr||price,mode,note,rs,est,model:/\?/.test(model)?'':model.trim()})});
 }
@@ -109,16 +110,23 @@ export function trades(it,t=Date.now(),n=8){
 
 // ---------- 드롭 일정 ----------
 export const CY=120*MIN;      // 같은 제품은 2시간마다 다시 드롭
-export const WIN=60e3;        // 선착순 입장 창 1분
-export const RWIN=10*MIN;     // 응모 접수 10분
-export const ANN=2*MIN;       // 응모 마감 2분 뒤 발표
+export const WIN=60e3;        // 인기(hot) 선착순 입장 창 1분
+export const MIDWIN=20*MIN;   // 보통(mid) 선착순은 20분 동안 천천히 팔린다
+export const RWIN=5*MIN;      // 응모 접수 5분
+export const ANN=1*MIN;       // 응모 마감 1분 뒤 발표
 export const PAYWIN=15e3;     // 차례가 오면 15초 안에 결제
+// 선착순 등급: hot = 몇 초 만에 품절, mid = 늦게 와도 살 수 있음, low = 줄 없이 상시 판매
+export const kindOf=it=>it.mode!=='wait'?'raffle':it.pop>=72?'hot':it.pop>=55||premium(it)>=1.1?'mid':'low';
 export const offs=it=>Math.floor(hs(it.id+'o')*120)*MIN;
-export const winLen=it=>it.mode==='raffle'?RWIN:WIN;
+export const winLen=it=>{const k=kindOf(it);return k==='raffle'?RWIN:k==='mid'?MIDWIN:k==='low'?CY:WIN};
 // 현재 열려 있거나 다음에 열릴 회차의 시작 시각
 export function openAt(it,now=Date.now(),prac){
   const L=winLen(it);if(prac&&now<prac+L)return prac;
   const o=offs(it);let t=o+Math.floor((now-o)/CY)*CY;if(now-t>=L)t+=CY;return t;
+}
+// 가장 최근에 열린 회차(지금 이전). 취소분 재입고는 이 회차 기준
+export function lastOpen(it,now=Date.now(),prac){
+  const o=offs(it),t=o+Math.floor((now-o)/CY)*CY;return prac&&prac<=now&&prac>t?prac:t;
 }
 export const dropKey=(it,t)=>it.id+'@'+t;
 // 이번 회차 대기 인원(봇 포함). 인기도² 비례
@@ -131,7 +139,80 @@ const erf=x=>{const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);retur
 export const fasterShare=d=>d<=0?0:0.5*(1+erf((Math.log(d/1800))/(0.8*Math.SQRT2)));
 // 결제 단계에서 남은 재고가 줄어드는 속도(개/초)
 export const drain=(it,sz)=>clamp(stockOf(it,sz)*0.02,0.06,12);
+// 보통(mid) 등급: 오픈 러시로 ρ만큼 팔리고, 나머지는 τ 속도로 천천히 줄어든다
+export const midRho=it=>0.35+clamp((it.pop-55)/17,0,1)*0.4;
+export const midTau=(it,t)=>(10-clamp((it.pop-55)/17,0,1)*6)*MIN*(0.8+hs(it.id+'tau'+t)*0.4);
+export function midLeft(it,t,sz,d){const st=stockOf(it,sz);return st*(1-midRho(it)*fasterShare(d))*Math.exp(-Math.max(0,d-20e3)/midTau(it,t))}
+
+// ---------- 취소분 재입고 ----------
+// 회차가 끝난 뒤 2~14분 사이에 1~3번, 결제를 못 한 사람들 물량이 30초 동안 다시 풀린다. 30초 전에 예고
+export const RS={pre:30e3,len:30e3};
+export function restocks(it,t){
+  const k=kindOf(it);if(k!=='hot'&&k!=='mid')return [];
+  const key=it.id+'R'+t,n=(k==='hot'?1:2)+(hs(key+'n')<0.5?1:0),base=t+winLen(it)+2*MIN,span=12*MIN,L=sizes(it),out=[];
+  for(let i=0;i<n;i++){
+    const at=Math.floor(base+span*(i+hs(key+'a'+i)*0.7)/n);
+    const pct=k==='hot'?0.02+hs(key+'p'+i)*0.02:0.05+hs(key+'p'+i)*0.03,tot=Math.max(1,Math.round(it.stock*pct));
+    const q={};
+    if(L.length===1)q[L[0]]=tot;
+    else{const m=Math.min(L.length,1+Math.floor(hs(key+'m'+i)*3)),pool=L.slice();
+      for(let j=0;j<m;j++){const z=pool.splice(Math.floor(hs(key+'z'+i+j)*pool.length),1)[0];q[z]=0}
+      const ks=Object.keys(q);for(let j=0;j<tot;j++)q[ks[Math.floor(hs(key+'d'+i+j)*ks.length)]]++;
+      for(const z of ks)if(!q[z])delete q[z]}
+    // 가상 구매자가 다 채가는 데 걸리는 시간: hot 10~20초, mid 16~28초
+    const gone=(k==='hot'?10e3+hs(key+'g'+i)*10e3:16e3+hs(key+'g'+i)*12e3);
+    out.push({i,at,end:at+RS.len,pre:at-RS.pre,q,gone,key:dropKey(it,t)+'#'+i});
+  }
+  return out;
+}
+// 이 순간 사이즈별 남은 취소분 (가상 구매자 몫을 빼고)
+export const rsLeft=(w,sz,now)=>now<w.at?(w.q[sz]||0):Math.max(0,(w.q[sz]||0)*(1-(now-w.at)/w.gone));
+// 드롭 카드의 상태: always(상시) · soon · live · rwait(취소분 대기) · pre(곧 풀림) · restock(풀림) · ended
+export function phaseOf(it,now=Date.now(),prac){
+  const k=kindOf(it);if(k==='low')return {ph:'always',t:openAt(it,now,prac)};
+  const t=openAt(it,now,prac);if(now>=t&&now<t+winLen(it))return {ph:'live',t};
+  if(it.mode==='wait'){const t0=lastOpen(it,now,prac),W=restocks(it,t0);
+    if(W.length&&now>=t0+winLen(it)&&now<W[W.length-1].end){const w=W.find(x=>now<x.end);
+      return {ph:now>=w.at?'restock':now>=w.pre?'pre':'rwait',t:t0,w,end:W[W.length-1].end,next:t}}}
+  return {ph:'soon',t};
+}
+
+// ---------- 급매 ----------
+// 가상 판매자가 시세보다 10~20% 싸게 올린 매물. 2분 30초 칸마다 두 줄(30만 이하 / 그 위)에서 가끔 뜨고 1~2분 유지
+export const FLS=150e3;
+const FLPOOL=new Map();
+function flPool(st,slot){const k=st+slot;let p=FLPOOL.get(k);if(!p){if(FLPOOL.size>40)FLPOOL.clear();const t=slot*FLS;
+  p=IT.filter(i=>i.cat!=='food'&&(st==='a'?mkt(i,t)<=300000:mkt(i,t)>300000));FLPOOL.set(k,p)}return p}
+export function flashes(now=Date.now()){
+  const out=[],cs=Math.floor(now/FLS);
+  for(const st of ['a','b'])for(let s=cs-1;s<=cs;s++){const key='fl'+st+s;if(hs(key)>(st==='a'?0.6:0.45))continue;
+    const start=s*FLS+Math.floor(hs(key+'s')*FLS*0.4),end=start+60e3+Math.floor(hs(key+'l')*60e3);if(now<start||now>=end)continue;
+    const pool=flPool(st,s);if(!pool.length)continue;const it=pool[Math.floor(hs(key+'i')*pool.length)],L=sizes(it);
+    const sz=L[Math.floor(hs(key+'z')*L.length)],disc=0.1+hs(key+'d')*0.1,price=rnd(ask(it,start,sz)*(1-disc));
+    out.push({key,id:it.id,sz,price,disc,start,end,soldAt:start+(end-start)*(0.55+hs(key+'b')*0.7)});
+  }
+  return out;
+}
+
+// ---------- 랜덤 박스 ----------
+// 상자 가격의 약 2배까지 나온다. 등급별 확률과 가치 범위(상자 가격 대비)는 화면에 그대로 공개
+export const BOXES=[{id:'basic',n:'베이직',price:50000},{id:'std',n:'스탠다드',price:200000},{id:'prem',n:'프리미엄',price:600000},{id:'grail',n:'그레일',price:2000000}];
+export const GRADES=[{id:'common',n:'커먼',p:0.55,lo:0.4,hi:0.7},{id:'rare',n:'레어',p:0.30,lo:0.7,hi:1.1},{id:'epic',n:'에픽',p:0.12,lo:1.1,hi:1.6},{id:'legend',n:'레전드',p:0.03,lo:1.6,hi:2.0}];
+export const PITY=20;    // 같은 상자를 20번 열 동안 에픽 이상이 없으면 다음은 에픽 이상 확정
+export const SPX=4;      // 스페셜 에디션 시세 배율
+export const SP_DROP=1/300,SP_BOX=1/150;
+export const boxEV=()=>GRADES.reduce((a,g)=>a+g.p*(g.lo+g.hi)/2,0);
+
+// ---------- 컬렉션 ----------
+// 같은 라인(fid)에서 서로 다른 배색 3개를 동시에 가지면 보너스, 배색이 4개 이상인 라인은 전부 모으면 한 번 더
+export const FAM={};for(const it of IT)(FAM[it.fid]=FAM[it.fid]||[]).push(it.id);
+for(const k of Object.keys(FAM))if(FAM[k].length<3)delete FAM[k];
+const r1k=n=>Math.round(n/1000)*1000;
+export const colBonus=(fid,lv)=>{const P=FAM[fid].map(id=>BY[id].price).sort((a,b)=>a-b);
+  return lv===1?Math.max(20000,r1k(P.slice(0,3).reduce((a,b)=>a+b,0)*0.15)):Math.max(50000,r1k(P.reduce((a,b)=>a+b,0)*0.2))};
 
 // ---------- 공통 계산 ----------
-export function worth(S,t=Date.now()){let v=0;for(const o of S.inv){const it=BY[o.id];if(it&&!expired(o,it,t))v+=bid(it,t,o.sz)}return S.coins+v}
+// 보관함 물건 하나의 지금 판매가 (스페셜 에디션은 ×4, 상한 먹거리는 0)
+export function valOf(o,t=Date.now()){const it=BY[o.id];return !it||expired(o,it,t)?0:bid(it,t,o.sz)*(o.x?SPX:1)}
+export function worth(S,t=Date.now()){let v=0;for(const o of S.inv)v+=valOf(o,t);return S.coins+v}
 export const won=n=>Math.round(n).toLocaleString('ko-KR');

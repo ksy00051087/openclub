@@ -4,7 +4,7 @@ const L=(d,s,w=2,x='')=>`<path d="${d}" fill="none" stroke="${s}" stroke-width="
 const C=(cx,cy,r,f,x='')=>`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f}"${x}/>`;
 const E=(cx,cy,rx,ry,f,x='')=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${f}"${x}/>`;
 const R=(x,y,w,h,rx,f,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}"${e}/>`;
-const T=(x,y,s,f,t,e='')=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" text-anchor="middle" font-family="Black Han Sans,sans-serif"${e}>${t}</text>`;
+const T=(x,y,s,f,t,e='')=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" text-anchor="middle"${/font-family/.test(e)?'':' font-family="Pretendard Variable,Pretendard,sans-serif" font-weight="800"'}${e}>${t}</text>`;
 const SHD='rgba(0,0,0,.14)',HI='rgba(255,255,255,.35)';
 let uq=0;
 // 신발 옆모습 (앞코가 왼쪽)
@@ -110,7 +110,7 @@ pad:([a,b])=>P(TOP,a)+L('M36 50h48M36 64h48M36 78h48',b,3)+L('M60 32v68',b,2),
 birkin:([a,h])=>L('M42 50V38Q42 24 52 24Q58 24 58 38V50',a,4)+L('M62 50V38Q62 24 68 24Q78 24 78 38V50',a,4)+P('M24 50H96L104 100H16Z',a)+P('M24 50H96L92 70Q60 66 28 70Z','rgba(0,0,0,.15)')+R(38,62,6,14,1,'rgba(0,0,0,.18)')+R(76,62,6,14,1,'rgba(0,0,0,.18)')+R(55,64,10,9,2,h)+C(60,76,3.5,'none',` stroke="${h}" stroke-width="2"`)+P('M88 70h7l-1 14h-5z',a,' stroke="rgba(0,0,0,.2)"')+L('M20 96H100',HI,1,' stroke-dasharray="2 2"'),
 flap:([a,h])=>L('M30 56Q28 12 60 10Q92 12 90 56',h,2.4,' stroke-dasharray="3 1.5"')+R(22,50,76,50,6,a)+quilt(22,50,76,50,'rgba(255,255,255,.12)')+P('M22 56Q22 50 28 50H92Q98 50 98 56V78Q60 84 22 78Z','rgba(255,255,255,.04)',' stroke="rgba(0,0,0,.5)"')+L('M59 72.5A5 5 0 1 0 59 79.5',h,2.4)+L('M61 72.5A5 5 0 1 1 61 79.5',h,2.4),
 tote:([a,ch,tr])=>{let d='';for(let y=52;y<96;y+=7)for(let x=30;x<90;x+=7)d+=`M${x} ${y}l2 2 2-2`;return L('M38 44Q38 18 48 18Q56 18 56 44',tr,3)+L('M64 44Q64 18 72 18Q82 18 82 44',tr,3)+P('M18 44H102L94 100H26Z',a)+L(d,ch,1)+L('M18 44L26 100M102 44L94 100M18 44H102',tr,3)},
-beltbag:([a,z])=>L('M6 60Q28 48 36 54M84 54Q92 48 114 60',a,4)+P('M30 50Q60 40 90 50Q98 70 86 82Q60 92 34 82Q22 70 30 50Z',a)+L('M34 58Q60 50 86 58',z,2)+R(80,55,3,9,1,'#999')+P('M30 50Q60 40 90 50',HI,' fill="none" stroke="rgba(255,255,255,.2)"')+C(60,74,3,'rgba(255,255,255,.6)'),
+beltbag:([a,z])=>L('M6 60Q28 48 36 54M84 54Q92 48 114 60',a,4)+P('M30 50Q60 40 90 50Q98 70 86 82Q60 92 34 82Q22 70 30 50Z',a)+L('M34 58Q60 50 86 58',z,2)+R(80,55,3,9,1,'#999')+L('M30 50Q60 40 90 50','rgba(255,255,255,.25)',2)+C(60,74,3,'rgba(255,255,255,.6)'),
 pliage:([a,l])=>L('M42 42Q42 14 52 14M68 14Q78 14 78 42',l,4)+L('M52 14H68',l,4)+P('M24 40H96L106 100H14Z',a)+L('M40 46L34 100M80 46L86 100','rgba(255,255,255,.1)',2)+P('M48 40H72V60Q60 70 48 60Z',l)+C(60,58,2.5,'#c9b27c'),
 messenger:([a,b,c])=>L('M20 42Q60 8 100 42','#222',4)+R(16,40,88,58,4,a)+P('M16 44Q16 40 20 40H60V70H16Z',b)+P('M70 66H104V94Q104 98 100 98H70Z',c)+R(16,40,88,32,4,'rgba(0,0,0,.08)')+R(52,64,16,8,2,'#222')+L('M24 86H56M24 92H48','#222',3),
 // 시계

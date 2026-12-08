@@ -66,8 +66,7 @@ test('관심 상품 켜고 끄기', ()=>{const S=R.newState('w');assert.equal(R.
 test('일일 미션: 하루 3개, 완료해야 받고, 두 번은 못 받음', ()=>{
   const S=R.newState('m'),now=Date.now(),L=R.missions(S,now);assert.equal(L.length,3);assert.equal(new Set(L.map(m=>m.id)).size,3);
   assert.throws(()=>R.claim(S,L[0].id,now));
-  const KEY={m_drops:'drops',m_raf:'raffles',m_win:'wins',m_trade:'trades',m_sold:'sold',m_buy:'buys',m_prac:'prac'};
-  S.today={day:R.missions&&new Date(now+9*36e5).toISOString().slice(0,10),got:{}};for(const m of L)S.today[KEY[m.id]]=m.goal;
+  S.today={day:new Date(now+9*36e5).toISOString().slice(0,10),got:{}};for(const m of L)S.today[m.key]=m.goal;
   const c0=S.coins;for(const m of L)R.claim(S,m.id,now);assert.equal(S.coins,c0+L.reduce((a,m)=>a+m.reward,0));
   assert.throws(()=>R.claim(S,L[0].id,now),/이미/);R.claim(S,'all',now);assert.equal(S.coins,c0+L.reduce((a,m)=>a+m.reward,0)+R.ALLCLEAR);
 });

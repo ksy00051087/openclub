@@ -116,3 +116,13 @@ test('관심·미션·시즌·명예의 전당·푸시 키 API', async()=>{
   assert.equal(Buffer.from((await call('/api/push/key')).j.key,'base64url').length,65);
   assert.equal((await call('/api/push/sub',{sub:{endpoint:'http://evil'}},t)).status,400);
 });
+
+test('v0.7 API: 랜덤 박스·상시 판매·없는 급매', async()=>{
+  const t=(await call('/api/join',{nick:'박스맨'})).j.token,{sizes,kindOf}=await import('../js/core.js');
+  const b=await op(t,'boxOpen',{box:'basic'});assert.equal(b.status,200,JSON.stringify(b.j));
+  assert.ok(['common','rare','epic','legend'].includes(b.j.result.grade));assert.equal(b.j.state.inv.length,1);assert.ok(b.j.state.coins<300000);
+  const it=IT.find(i=>kindOf(i)==='low'&&i.price<100000);
+  const r=await op(t,'retail',{id:it.id,sz:sizes(it)[0]});assert.equal(r.status,200,JSON.stringify(r.j));
+  assert.equal((await op(t,'retail',{id:it.id,sz:sizes(it)[0]})).status,400);
+  assert.equal((await op(t,'flashBuy',{key:'없는급매'})).status,400);
+});

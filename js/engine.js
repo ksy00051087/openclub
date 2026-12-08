@@ -9,7 +9,7 @@ const botName=k=>NAMES[Math.floor(hs('n'+k)*NAMES.length)]+(10+Math.floor(hs('m'
 // 오프라인 경쟁자 29명 (랭킹·교환 상대)
 const BOTS=[];for(let k=0;k<29;k++){let nick=botName(k*13+5);while(BOTS.some(b=>b.nick===nick))nick+='7';BOTS.push({nick,base:300000*Math.pow(1+hs('r'+k)*60,1.15),k})}
 function botInv(b,now){ // 자산 규모에 맞는 보관함을 결정적으로 만든다
-  const S=R.newState(b.nick);S.coins=0;const budget=b.base*0.45,cnt=3+Math.floor(hs(b.nick+'c')*6);
+  const S=R.fixState(R.newState(b.nick));S.coins=0;const budget=b.base*0.45,cnt=3+Math.floor(hs(b.nick+'c')*6);
   const pool=IT.filter(i=>{const v=mkt(i,now);return v<=budget/2&&v>=budget/60}).sort((a,c)=>c.pop-a.pop);
   for(let j=0;j<cnt+4&&S.inv.length<cnt&&pool.length;j++){const it=pool[Math.floor(Math.pow(hs(b.nick+'i'+j),1.8)*pool.length)],L=sizes(it);if(S.inv.some(o=>o.id===it.id))continue;
     S.inv.push({u:++S.seq,id:it.id,sz:L[Math.floor(hs(b.nick+'z'+j)*L.length)],s:1+Math.floor(hs(b.nick+'s'+j)*it.stock),paid:it.price,t:now-864e5,via:j%3?'선착순':'추첨'})}
@@ -28,7 +28,7 @@ export class LocalEngine extends Base{
   constructor(){super();this.mode='local';this.tc=0;
     let s=null;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
     this.state=Object.assign(R.newState(),s||{});
-    const S=this.state;S.trades=S.trades||[];S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);S.st=Object.assign(R.newState().st,S.st||{});
+    const S=R.fixState(this.state);S.trades=S.trades||[];S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);
     for(const o of S.inv)S.dex[o.id]=1;
   }
   async init(){R.daily(this.state,this.now());R.progress(this.state,this.now());this.save();return this.state}
@@ -40,6 +40,12 @@ export class LocalEngine extends Base{
       case 'fcfsEnter':r=R.fcfsEnter(S,a.id,a.sz,now,{});break;
       case 'fcfsPay':r=R.fcfsPay(S,now);if(r.ok)this.pushFeed({nick:S.nick||'나',kind:'win',id:S.tk.id,serial:r.serial,me:1});break;
       case 'fcfsLeave':r=R.fcfsLeave(S);break;
+      case 'fcfsSwitch':r=R.fcfsSwitch(S,a.sz,now,{});break;
+      case 'fcfsBoost':r=R.fcfsBoost(S,now);break;
+      case 'retail':r=R.retail(S,a.id,a.sz,now);break;
+      case 'restockBuy':r=R.restockBuy(S,a.id,a.sz,now,{});this.pushFeed({nick:S.nick||'나',kind:'restock',id:a.id,me:1});break;
+      case 'flashBuy':r=R.flashBuy(S,a.key,now,{});break;
+      case 'boxOpen':r=R.boxOpen(S,a.box,now);if(r.grade==='legend'||r.item.x)this.pushFeed({nick:S.nick||'나',kind:'box',id:r.item.id,grade:r.grade,x:r.item.x||0,me:1});break;
       case 'raffleEnter':r=R.raffleEnter(S,a.id,a.sz,now);break;
       case 'buy':r=R.buy(S,a.id,a.sz,now);break;
       case 'sell':r=R.sell(S,a.u,now);break;
@@ -54,7 +60,7 @@ export class LocalEngine extends Base{
       case 'claim':r=R.claim(S,a.id,now);break;
       case 'nick':S.nick=String(a.nick||'').trim().slice(0,12);r=S.nick;break;
       case 'read':for(const l of S.log)l.read=true;break;
-      case 'reset':this.state=R.newState(S.nick);R.daily(this.state,now);this.save();this.emit('state');return;
+      case 'reset':this.state=R.newState(S.nick);this.state.trades=[];R.daily(this.state,now);this.save();this.emit('state');return;
       default:throw new R.GameError('알 수 없는 요청');
     }
     const got=R.progress(S,now);this.save();this.emit('state');if(got.length)this.emit('ach',got);if(op.startsWith('trade'))this.emit('trades');return r;
@@ -70,7 +76,8 @@ export class LocalEngine extends Base{
     const now=this.now(),slot=Math.floor(now/7000);if(slot===this.lastSlot)return;this.lastSlot=slot;
     if(hs('f'+slot)>0.55)return;
     const it=IT[Math.floor(hs('i'+slot)*IT.length)],kind=hs('k'+slot)<0.55?'win':'sell';
-    this.pushFeed({nick:botName(slot),kind,id:it.id,serial:1+Math.floor(hs('s'+slot)*it.stock),price:mkt(it,now),bot:1});
+    const x=hs('x'+slot)<0.04?1:0;
+    this.pushFeed({nick:botName(slot),kind,id:it.id,serial:1+Math.floor(hs('s'+slot)*it.stock),price:mkt(it,now)*(x&&kind==='sell'?4:1),x,bot:1});
   }
   // ----- 교환 상대(가상) -----
   bot(nick){const b=BOTS.find(x=>x.nick===nick);if(!b)return null;const S=this.state;S.bots=S.bots||{};

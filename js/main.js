@@ -1,0 +1,485 @@
+import {CATS,IT,BY,sizes,sizeShare,mkt,ask,bid,history,change,trades,openAt,winLen,dropKey,crowd,applicants,stockOf,raffleChance,
+  WIN,PAYWIN,expired,FOODLIFE,worth,won,hs,BK,premium} from './core.js';
+import {SH} from './art.js';
+import {LocalEngine,RemoteEngine,pickServer} from './engine.js';
+import {tierOf,TIERS,tkLeft} from './rules.js';
+
+const $=id=>document.getElementById(id);
+// 화면을 통째로 갈아끼우지 않고 바뀐 부분만 고친다. 누르려던 버튼이 사라져 클릭이 씹히는 일을 막는다.
+function morph(el,html){const t=document.createElement('template');t.innerHTML=html;patch(el,t.content)}
+function patch(a,b){
+  const A=[...a.childNodes],Bn=[...b.childNodes];
+  for(let i=0;i<Bn.length;i++){const x=A[i],y=Bn[i];
+    if(!x){a.appendChild(y.cloneNode(true));continue}
+    if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName||(x.nodeType===1&&x.dataset.id!==y.dataset.id)){a.replaceChild(y.cloneNode(true),x);continue}
+    if(x.nodeType===3||x.nodeType===8){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue}
+    if(x===document.activeElement&&(x.tagName==='INPUT'||x.tagName==='TEXTAREA'||x.tagName==='SELECT'))continue;
+    for(const {name} of [...x.attributes])if(!y.hasAttribute(name))x.removeAttribute(name);
+    for(const {name,value} of [...y.attributes])if(x.getAttribute(name)!==value)x.setAttribute(name,value);
+    if(x.tagName==='IMG'||x.tagName==='svg')continue;
+    patch(x,y)}
+  for(let i=A.length-1;i>=Bn.length;i--)a.removeChild(A[i]);
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let E=null;const now=()=>E.now(),S=()=>E.state;
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const mmss=ms=>{ms=Math.max(0,ms);const s=Math.ceil(ms/1000);if(s>=3600)return Math.floor(s/3600)+'시간 '+Math.floor(s%3600/60)+'분';return (s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):s+'초')};
+const ago=t=>{const s=(now()-t)/1000;return s<60?'방금':s<3600?Math.floor(s/60)+'분 전':s<86400?Math.floor(s/3600)+'시간 전':Math.floor(s/86400)+'일 전'};
+const pct=x=>(x>=0?'+':'')+(x*100).toFixed(1)+'%';
+const P=n=>won(n)+'P';
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
+async function act(op,args,okMsg){try{const r=await E.call(op,args);if(okMsg)toast(typeof okMsg==='function'?okMsg(r):okMsg);return r}catch(e){toast(e.message||'실패했어요');return undefined}}
+
+// ---------- 그림: SVG를 data URI 이미지로 (DOM 가볍게, id 충돌 없음) ----------
+const ART=new Map();let IMG={};try{IMG=JSON.parse(localStorage.getItem('openrun-img')||'{}')}catch(e){}
+function artURL(it){let u=ART.get(it.id);if(!u){const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><ellipse cx="60" cy="106" rx="36" ry="6" fill="rgba(0,0,0,.13)"/>${(SH[it.k]||SH.plate)(it.c)}</svg>`;u='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);ART.set(it.id,u)}return u}
+const art=(it,cls='')=>`<div class="art ${cls}">${IMG[it.id]?`<img class="photo" src="${IMG[it.id]}" alt="">`:`<img src="${artURL(it)}" alt="" decoding="async">`}</div>`;
+
+// ---------- 필터 ----------
+const F={cat:'all',sub:'all',brand:'all',q:'',mode:'all'};
+const norm=t=>String(t).toLowerCase().replace(/[\s_\-×x()\[\].,'’·]/g,'');
+const SEARCH=new Map(IT.map(it=>[it.id,norm(it.br+it.n+it.model+CATS[it.cat].n+CATS[it.cat].s[it.sub])]));
+function match(it,mode=true){
+  if(F.cat!=='all'&&it.cat!==F.cat)return false;if(F.sub!=='all'&&it.sub!==F.sub)return false;
+  if(F.brand!=='all'&&it.br!==F.brand)return false;if(mode&&F.mode!=='all'&&it.mode!==F.mode)return false;
+  if(F.q){const q=norm(F.q);if(!SEARCH.get(it.id).includes(q))return false}return true;
+}
+function drawFilters(){
+  const n=k=>IT.filter(i=>k==='all'||i.cat===k).length;
+  $('catChips').innerHTML=[['all','전체'],...Object.entries(CATS).map(([k,v])=>[k,v.n])].map(([k,v])=>`<button data-c="${k}" aria-pressed="${F.cat===k}">${v}<small>${n(k)}</small></button>`).join('');
+  const sc=$('subChips');
+  if(F.cat==='all'){sc.hidden=true}else{sc.hidden=false;const subs=CATS[F.cat].s;
+    sc.innerHTML=[['all','전체'],...Object.entries(subs)].map(([k,v])=>`<button data-s="${k}" aria-pressed="${F.sub===k}">${v}<small>${IT.filter(i=>i.cat===F.cat&&(k==='all'||i.sub===k)).length}</small></button>`).join('')}
+  const b=$('brandBtn');b.textContent=F.brand==='all'?'브랜드':F.brand;b.classList.toggle('on',F.brand!=='all');
+}
+function filtersChanged(){drawFilters();lim=48;renderView(true);scrollTo({top:0})}
+$('catChips').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;F.cat=b.dataset.c;F.sub='all';F.brand='all';filtersChanged();b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})};
+$('subChips').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;F.sub=b.dataset.s;F.brand='all';filtersChanged()};
+$('srch').oninput=e=>{F.q=e.target.value;clearTimeout(F.h);F.h=setTimeout(filtersChanged,180)};
+$('brandBtn').onclick=()=>{
+  const cnt={};for(const it of IT)if((F.cat==='all'||it.cat===F.cat)&&(F.sub==='all'||it.sub===F.sub))cnt[it.br]=(cnt[it.br]||0)+1;
+  const list=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b));
+  const draw=q=>list.filter(b=>!q||norm(b).includes(norm(q))).map(b=>`<button data-b="${esc(b)}" aria-pressed="${F.brand===b}">${esc(b)}<small>${cnt[b]}</small></button>`).join('');
+  modal(`<h3>브랜드</h3><input class="fld" id="bq" placeholder="브랜드 검색" aria-label="브랜드 검색"><div class="brands" id="bl"><button data-b="all" aria-pressed="${F.brand==='all'}">전체<small>${list.length}개</small></button>${draw('')}</div>`,
+    m=>{m.querySelector('#bq').oninput=e=>{m.querySelector('#bl').innerHTML=draw(e.target.value)};
+      m.querySelector('#bl').onclick=e=>{const b=e.target.closest('[data-b]');if(!b)return;F.brand=b.dataset.b;closeModal();filtersChanged()}});
+};
+
+// ---------- 공통 카드 ----------
+const isLive=(it,t,n)=>n>=t&&n<t+winLen(it);
+function ctaHTML(it,t,n){
+  const raf=it.mode==='raffle',live=isLive(it,t,n),entry=raf&&S().raf.find(r=>r.key===dropKey(it,t));
+  if(entry)return `<button class="btn sm" disabled>응모 완료</button>`;
+  const pend=S().raf.filter(r=>r.st==='wait').reduce((a,r)=>a+(BY[r.id]?.price||0),0);
+  if(live&&S().coins-(raf?pend:0)<it.price)return `<button class="btn sm ghost" disabled>포인트 부족</button>`;
+  if(live)return `<button class="btn sm ${raf?'raf':'hot'} live" data-room="${it.id}">${raf?'응모하기':'입장하기'}</button>`;
+  if(t-n<180000)return `<button class="btn sm" data-room="${it.id}">대기실 입장</button>`;
+  return `<button class="btn sm ghost" data-room="${it.id}" disabled>${hm(t)} 오픈</button><button class="btn sm ghost" data-prac="${it.id}" title="5초 뒤 열리는 연습 드롭">연습</button>`;
+}
+function dropCard(it,t,n){
+  const raf=it.mode==='raffle',live=isLive(it,t,n),end=t+winLen(it);
+  const sub=live?`${raf?'응모 마감':'입장 마감'} <b data-cd="${end}">${mmss(end-n)}</b>`:`${raf?'응모 시작':'오픈'}까지 <b data-cd="${t}">${mmss(t-n)}</b>`;
+  return `<article class="card${live?' live':''}" data-id="${it.id}"><div class="tags">${raf?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${live?'<span class="tag live">LIVE</span>':''}</div>
+    ${art(it)}<div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>
+    <div class="pr num">${P(it.price)}<small>${it.est?'발매가(추정)':'발매가'}</small></div>
+    <div class="sub">${sub}</div><div class="sub">${raf?`응모 약 ${won(applicants(it,t))}명`:`한정 ${won(it.stock)} · 대기 ${won(crowd(it,t))}명`}</div>
+    <div class="cta">${ctaHTML(it,t,n)}</div></article>`;
+}
+function shopCard(it,n){
+  const p=ask(it,n),c=change(it,864e5,n),own=S().inv.some(o=>o.id===it.id);
+  return `<article class="card" data-id="${it.id}">${own?'<span class="tag ok mine">보유</span>':''}${art(it)}<div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>
+    <div class="pr num">${P(p)}</div><div class="sub"><span class="pl ${c>=0?'up':'dn'}">${c>=0?'▲':'▼'} ${Math.abs(c*100).toFixed(1)}%</span> · 즉시 구매가</div></article>`;
+}
+function rowHTML(it,right,extra=''){return `<div class="row" data-id="${it.id}">${art(it)}<div><div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>${extra}</div><div class="r">${right}</div></div>`}
+
+// ---------- 화면 전환 ----------
+let cur='home',lim=48;
+function go(t){
+  if(t!==cur){cur=t;lim=48;scrollTo({top:0})}
+  for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.t===t);
+  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+t;
+  const slot=document.querySelector(`#v-${t} .fslot`);if(slot)slot.appendChild($('filters'));$('filters').hidden=!slot;
+  renderView(true);
+}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)go(b.dataset.t)};
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!e.target.closest('.mbox'))go(g.dataset.go)});
+function renderView(force){
+  renderHeader();
+  if(cur==='home')renderHome();else if(cur==='drops')renderDrops(force);else if(cur==='shop')renderShop(force);else if(cur==='rank')renderRank();else if(cur==='my')renderMy();
+}
+new IntersectionObserver(es=>{if(es[0].isIntersecting&&(cur==='drops'||cur==='shop'||(cur==='my'&&myTab==='dex'))){lim+=48;renderView(true)}},{rootMargin:'600px'}).observe($('more'));
+
+// 상품 카드 클릭(어느 화면이든)
+document.addEventListener('click',e=>{
+  if(e.target.closest('#q,.mbox'))return;
+  const pr=e.target.closest('[data-prac]');if(pr){e.stopPropagation();startPractice(pr.dataset.prac);return}
+  const rm=e.target.closest('[data-room]');if(rm){e.stopPropagation();openRoom(BY[rm.dataset.room]);return}
+  const c=e.target.closest('[data-id]');if(c&&!e.target.closest('button:not(.card)')&&!e.target.closest('#sheet')){openDetail(c.dataset.id)}
+});
+async function startPractice(id){const r=await act('practice',{id});if(r!==undefined)openRoom(BY[id])}
+
+// ---------- 헤더 · 피드 ----------
+function renderHeader(){
+  if(!E)return;const s=S(),w=worth(s,now());$('coins').textContent=P(s.coins);$('worth').textContent='총자산 '+P(w);
+  $('bellDot').hidden=!s.log.some(l=>!l.read);
+  const net=$('net');net.hidden=false;
+  if(E.mode==='remote'){net.className='net on';net.textContent=`온라인 ${E.online||1}명`}else{net.className='net';net.textContent='오프라인'}
+}
+function feedText(f){const it=BY[f.id];if(!it)return '';
+  return f.kind==='win'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b> ${f.raf?'추첨 당첨':'구매 성공'} #${won(f.serial)}`
+    :f.kind==='sell'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b>을 ${P(f.price)}에 판매`
+    :f.kind==='buy'?`<span class="who">${esc(f.nick)}</span>님이 <b>${esc(it.n)}</b>을 ${P(f.price)}에 구매`:'';}
+let tickN=0;
+function rollTicker(){const L=E.feedItems;if(!L.length){$('ticker').innerHTML=`<div>🎟 드롭이 열리면 누가 뭘 샀는지 여기 떠요</div>`;return}
+  const f=L[tickN++%Math.min(L.length,8)];$('ticker').innerHTML=`<div data-id="${f.id}">🔥 ${feedText(f)} <span class="muted">· ${ago(f.t)}</span></div>`}
+
+// ---------- 홈 ----------
+function renderHome(){
+  const n=now(),all=IT.map(it=>({it,t:openAt(it,n,S().prac[it.id])}));
+  const live=all.filter(x=>isLive(x.it,x.t,n)).sort((a,b)=>b.it.pop-a.it.pop);
+  const soon=all.filter(x=>x.t>n).sort((a,b)=>a.t-b.t);
+  const free=S().coins-S().raf.filter(r=>r.st==='wait').reduce((a,r)=>a+(BY[r.id]?.price||0),0);
+  const heroX=live.find(x=>x.it.pop>=75&&x.it.price<=free)||live.find(x=>x.it.pop>=55&&x.it.price<=free)||live.find(x=>x.it.pop>=80)||soon.filter(x=>x.t-n<20*60e3).sort((a,b)=>b.it.pop-a.it.pop)[0]||soon[0];
+  const h=heroX.it,hl=isLive(h,heroX.t,n),hraf=h.mode==='raffle';
+  const movers=IT.map(it=>({it,c:change(it,864e5,n)})).sort((a,b)=>b.c-a.c).slice(0,5);
+  const rafs=live.filter(x=>x.it.mode==='raffle').sort((a,b)=>(a.it.price>free)-(b.it.price>free)).slice(0,12),fc=live.filter(x=>x.it.mode==='wait').slice(0,12);
+  const reps=Object.keys(CATS).map(k=>IT.filter(i=>i.cat===k).sort((a,b)=>b.pop-a.pop)[0]);
+  morph($('v-home'),`
+    <div class="hero" data-id="${h.id}"><div><div class="k">${hl?(hraf?'● 지금 응모 중':'● 지금 오픈'):'곧 오픈'} · ${hraf?'추첨':'선착순'}</div><h3>${esc(h.n)}</h3><div class="s">${esc(h.br)} · 발매가 ${P(h.price)} · 리셀 ${P(mkt(h,n))}</div>
+      <div class="t num" data-cd="${hl?heroX.t+winLen(h):heroX.t}">${mmss((hl?heroX.t+winLen(h):heroX.t)-n)}</div><div class="s">${hl?(hraf?'응모 마감까지':'입장 마감까지'):'오픈까지'}</div>
+      ${hraf&&S().raf.some(r=>r.key===dropKey(h,heroX.t))?'<button class="btn" disabled>응모 완료 · 발표 대기</button>':`<button class="btn hot ${hl?'live':''}" data-room="${h.id}">${hl?(hraf?'응모하러 가기':'지금 입장'):'대기실 가기'}</button>`}</div>${art(h)}</div>
+    <h2 class="sec">지금 열린 선착순 <small>${fc.length?'1분 안에 누르세요':''}</small></h2>
+    ${fc.length?`<div class="hs">${fc.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:`<div class="empty">지금 열린 선착순이 없어요. 아래 '곧 오픈'을 보세요.</div>`}
+    <h2 class="sec">응모 진행 중 <small>여러 개 동시에 응모할 수 있어요</small></h2>
+    ${rafs.length?`<div class="hs">${rafs.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:`<div class="empty">진행 중인 응모가 없어요.</div>`}
+    <h2 class="sec">곧 오픈 <button data-go="drops">전체 보기</button></h2>
+    <div class="rows">${soon.slice(0,6).map(x=>rowHTML(x.it,`<span class="num" data-cd="${x.t}">${mmss(x.t-n)}</span><span class="tag ${x.it.mode==='raffle'?'raf':''}">${hm(x.t)} ${x.it.mode==='raffle'?'응모':'선착순'}</span>`)).join('')}</div>
+    <h2 class="sec">24시간 시세 급상승 <button data-go="shop">리셀 샵</button></h2>
+    <div class="rows">${movers.map((x,i)=>`<div class="row rank" data-id="${x.it.id}"><span class="rk">${i+1}</span>${art(x.it)}<div><div class="br">${esc(x.it.br)}</div><div class="nm">${esc(x.it.n)}</div></div><div class="r"><span class="num">${P(mkt(x.it,n))}</span><span class="pl up">▲ ${(x.c*100).toFixed(1)}%</span></div></div>`).join('')}</div>
+    <h2 class="sec">카테고리</h2>
+    <div class="cats">${reps.map(it=>`<button data-cat="${it.cat}">${art(it)}${CATS[it.cat].n}</button>`).join('')}</div>`);
+  $('v-home').querySelector('.cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;e.stopPropagation();F.cat=b.dataset.cat;F.sub='all';F.brand='all';drawFilters();go('drops')};
+}
+
+// ---------- 발매 ----------
+let dropSig='';
+function renderDrops(force){
+  const n=now(),cnt={all:0,wait:0,raffle:0};
+  for(const it of IT)if(match(it,false)){cnt.all++;cnt[it.mode]++}
+  $('modeSeg').innerHTML=[['all','전체'],['wait','선착순'],['raffle','응모']].map(([k,v])=>`<button role="tab" data-m="${k}" aria-selected="${F.mode===k}">${v}<small>${cnt[k]}</small></button>`).join('');
+  const list=IT.filter(it=>match(it)).map(it=>({it,t:openAt(it,n,S().prac[it.id])})).sort((a,b)=>a.t-b.t||b.it.pop-a.it.pop);
+  const sig=lim+'|'+list.slice(0,lim).map(x=>x.it.id+x.t+(isLive(x.it,x.t,n)?1:0)).join()+'|'+S().raf.length+'|'+F.mode;
+  if(!force&&sig===dropSig){updateCTAs($('dropList'));return}dropSig=sig;
+  if(!list.length){$('dropList').innerHTML=`<div class="empty">조건에 맞는 제품이 없어요.</div>`;return}
+  let html='',grp=null,live=list.filter(x=>isLive(x.it,x.t,n));
+  if(live.length)html+=`<div class="tgrp live">지금 진행 중 <small>${live.length}개</small></div><div class="grid">${live.slice(0,lim).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`;
+  const rest=list.filter(x=>!isLive(x.it,x.t,n)).slice(0,Math.max(0,lim-live.length));
+  for(const x of rest){const g=hm(x.t);if(g!==grp){if(grp)html+='</div>';grp=g;html+=`<div class="tgrp">${g} <small>${x.it.mode==='raffle'&&F.mode==='raffle'?'응모 시작':'오픈'} · <span data-cd="${x.t}">${mmss(x.t-n)}</span> 후</small></div><div class="grid">`}html+=dropCard(x.it,x.t,n)}
+  if(grp)html+='</div>';
+  morph($('dropList'),html);
+}
+$('modeSeg').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;F.mode=b.dataset.m;lim=48;renderDrops(true)};
+function updateCTAs(root){const n=now();for(const c of root.querySelectorAll('.card[data-id]')){const it=BY[c.dataset.id],t=openAt(it,n,S().prac[it.id]),cta=c.querySelector('.cta');if(!cta)continue;const h=ctaHTML(it,t,n);if(cta.dataset.h!==h){cta.innerHTML=h;cta.dataset.h=h}}}
+
+// ---------- 리셀 샵 ----------
+const SORTS=[['pop','인기순'],['prem','프리미엄 높은 순'],['up','24시간 급상승'],['down','24시간 급하락'],['low','낮은 가격순'],['high','높은 가격순'],['new','발매가 높은 순']];
+$('sort').innerHTML=SORTS.map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+let sortBy='pop',shopB=-1;
+$('sort').onchange=e=>{sortBy=e.target.value;lim=48;renderShop(true)};
+function renderShop(force){
+  const n=now(),b=Math.floor(n/BK);if(!force&&b===shopB)return;shopB=b;
+  const list=IT.filter(it=>match(it,false));$('shopCount').textContent=`상품 ${won(list.length)}개`;
+  const key={pop:it=>-it.pop,prem:it=>-mkt(it,n)/it.price,up:it=>-change(it,864e5,n),down:it=>change(it,864e5,n),low:it=>mkt(it,n),high:it=>-mkt(it,n),new:it=>-it.price}[sortBy];
+  const ks=new Map(list.map(it=>[it.id,key(it)]));list.sort((a,b)=>ks.get(a.id)-ks.get(b.id));
+  morph($('shopGrid'),list.length?list.slice(0,lim).map(it=>shopCard(it,n)).join(''):`<div class="empty">조건에 맞는 제품이 없어요.</div>`);
+}
+
+// ---------- 랭킹 ----------
+let rankT=0,rankCache=null;
+async function renderRank(){
+  const V=$('v-rank');if(!rankCache)V.innerHTML='<div class="skel"></div>';
+  if(!rankCache||now()-rankT>10000){rankT=now();try{rankCache=await E.rank()}catch(e){rankCache=[]}}
+  if(cur!=='rank')return;
+  const L=rankCache,me=L.findIndex(r=>r.me);
+  V.innerHTML=`<h2 class="sec" style="margin-top:4px">총자산 랭킹 <small>${E.mode==='remote'?'실제 플레이어 · 10초마다 갱신':'오프라인 모드 · 가상의 경쟁자'}</small></h2>
+    ${me>=0?`<div class="box" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center"><span>내 순위 <b class="num" style="font-size:22px;color:var(--hot)">${me+1}위</b> / ${L.length}명</span><span class="num" style="font-size:18px">${P(L[me].worth)}</span></div>`:''}
+    <div class="rows">${L.slice(0,100).map((r,i)=>{const t=tierOf(r.worth);return `<div class="row rank" style="grid-template-columns:30px minmax(0,1fr) auto;${r.me?'border-color:var(--hot)':''}"><span class="rk">${i+1}</span><div><div class="nm">${esc(r.nick)}${r.me?' <span class="tag live" style="font-size:10px">나</span>':''}</div><div class="br" style="color:${t[2]}">${t[1]}</div></div><div class="r"><span class="num">${P(r.worth)}</span>${r.items!=null?`<span class="muted">보관 ${r.items}개</span>`:''}</div></div>`}).join('')}</div>
+    <p class="note">등급: ${TIERS.map(t=>`${t[1]} ${t[0]?won(t[0]/10000)+'만P':''}`).join(' → ')}</p>`;
+}
+
+// ---------- MY ----------
+let myTab='inv',dexCat='all';
+function renderMy(){
+  const s=S(),n=now(),w=worth(s,n),t=tierOf(w),ti=TIERS.indexOf(t),nx=TIERS[ti+1];
+  const invV=s.inv.reduce((a,o)=>a+(expired(o,BY[o.id],n)?0:bid(BY[o.id],n,o.sz)),0),paid=s.inv.reduce((a,o)=>a+o.paid,0);
+  const got=IT.filter(i=>s.dex[i.id]).length,wait=s.raf.filter(r=>r.st==='wait').length;
+  let body='';
+  if(myTab==='inv'){
+    body=s.inv.length?`<div class="inv">${s.inv.slice().reverse().map(o=>{const it=BY[o.id],ex=expired(o,it,n),v=ex?0:bid(it,n,o.sz),pl=v-o.paid;
+      return rowHTML(it,`<button class="btn sm ${ex?'ghost':''}" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button>`,
+        `<div class="meta">${o.sz!=='ONE'?o.sz+' · ':''}#${won(o.s)} · ${o.via} ${P(o.paid)}${it.cat==='food'&&!ex?` · 유통기한 <b data-cd="${o.t+FOODLIFE}">${mmss(o.t+FOODLIFE-n)}</b>`:''}</div><div class="pl ${pl>=0?'up':'dn'}" style="font-size:12px">${ex?'유통기한 만료':`${pl>=0?'+':''}${won(pl)}P (${pct(pl/o.paid)})`}</div>`)}).join('')}</div>`
+      :`<div class="empty">보관함이 비었어요. 발매 탭에서 첫 번호표를 뽑아보세요.</div>`;
+  }else if(myTab==='raf'){
+    const L=s.raf.slice().sort((a,b)=>b.at-a.at);
+    body=L.length?`<div class="rows">${L.map(r=>{const it=BY[r.id];const st=r.st==='wait'?`<span class="tag soft">발표 <span data-cd="${r.ann}">${mmss(r.ann-n)}</span></span>`:r.st==='win'?'<span class="tag ok">당첨</span>':r.st==='nofund'?'<span class="tag soft">결제 실패</span>':'<span class="tag soft">미당첨</span>';
+      return rowHTML(it,st,`<div class="meta">${r.sz!=='ONE'?r.sz+' · ':''}당첨 확률 ${(r.ch*100).toFixed(1)}% · 응모 ${won(r.app)}명</div>`)}).join('')}</div>`:`<div class="empty">응모 내역이 없어요. 응모 상품은 여러 개 동시에 넣을 수 있어요.</div>`;
+  }else if(myTab==='dex'){
+    const cats=Object.keys(CATS);
+    body=`<div class="dexsum">${[['all','전체'],...cats.map(k=>[k,CATS[k].n])].map(([k,v])=>{const a=IT.filter(i=>k==='all'||i.cat===k),g=a.filter(i=>s.dex[i.id]).length;return `<button data-dc="${k}" aria-pressed="${dexCat===k}"><b>${v}</b>${g} / ${a.length}<div class="hype"><i style="width:${g/a.length*100}%"></i></div></button>`}).join('')}</div>
+      <div class="dex">${IT.filter(i=>dexCat==='all'||i.cat===dexCat).slice(0,lim*2).map(it=>`<div class="card ${s.dex[it.id]?'':'no'}" data-id="${it.id}">${art(it)}<div class="nm">${esc(it.n)}</div></div>`).join('')}</div>`;
+  }else{
+    body=`<div class="settings">
+      <div class="box"><div><b>연결</b><small>${E.mode==='remote'?'서버에 연결됨 · 다른 사람과 같은 재고를 두고 경쟁해요':'오프라인 · 이 기기에만 저장돼요'}</small></div><button class="btn sm ghost" id="srvBtn">${E.mode==='remote'?'서버 변경':'서버 연결'}</button></div>
+      <div class="box"><div><b>닉네임</b><small>${esc(s.nick||'없음')}</small></div><button class="btn sm ghost" id="nickBtn">바꾸기</button></div>
+      <div class="box"><div><b>처음부터 다시</b><small>포인트·보관함·도감을 모두 지워요</small></div><button class="btn sm ghost" id="resetBtn">초기화</button></div>
+      ${E.mode==='remote'?`<div class="box"><div><b>로그아웃</b><small>이 기기에서 계정 연결 해제</small></div><button class="btn sm ghost" id="outBtn">로그아웃</button></div>`:''}
+      <p class="note">돈을 받지 않는 가상 게임이에요. 포인트는 현금으로 바꿀 수 없어요. 대기 인원·당첨 확률·시세는 인기도에 비례한 시뮬레이션이에요.</p></div>`;
+  }
+  morph($('v-my'),`<div class="prof"><span class="tier" style="background:${t[2]}">${t[1]}</span><h3>${esc(s.nick||'이름 없음')} <button id="nick2">수정</button></h3>
+      <div class="w num">${P(w)}</div><div class="sm">총자산 = 포인트 ${P(s.coins)} + 보관함 판매가 ${P(invV)}</div>
+      ${nx?`<div class="bar"><i style="width:${Math.min(100,(w-t[0])/(nx[0]-t[0])*100)}%"></i></div><div class="sm">다음 등급 '${nx[1]}'까지 ${P(nx[0]-w)}</div>`:''}</div>
+    <div class="kv"><div>보관함<b>${s.inv.length}개</b></div><div>평가손익<b class="${invV-paid>=0?'up':'dn'}">${invV-paid>=0?'+':''}${won(invV-paid)}</b></div><div>도감<b>${got}/${IT.length}</b></div>
+      <div>선착순 성공<b>${s.st.wins}/${s.st.drops}</b></div><div>추첨 당첨<b>${s.st.rwins}/${s.st.raffles}</b></div><div>최고 수익<b>${won(s.st.best)}</b></div></div>
+    <div class="seg" style="margin-top:14px">${[['inv','보관함'],['raf','응모 내역'+(wait?` ${wait}`:'')],['dex','도감'],['set','설정']].map(([k,v])=>`<button data-my="${k}" aria-selected="${myTab===k}">${v}</button>`).join('')}</div>${body}`);
+}
+const sellArm={};
+$('v-my').addEventListener('click',async e=>{
+  const m=e.target.closest('[data-my]');if(m){myTab=m.dataset.my;lim=48;renderMy();return}
+  const dc=e.target.closest('[data-dc]');if(dc){dexCat=dc.dataset.dc;renderMy();return}
+  const sb=e.target.closest('[data-sell]');if(sb){e.stopPropagation();await sellFlow(+sb.dataset.sell,sb);return}
+  if(e.target.closest('#nickBtn,#nick2'))askNick(true);
+  if(e.target.closest('#resetBtn'))confirmBox('정말 처음부터 다시 할까요?','포인트·보관함·도감·응모 내역이 모두 지워지고 되돌릴 수 없어요.','초기화',async()=>{await act('reset',{},'처음부터 다시 시작해요');renderMy()});
+  if(e.target.closest('#srvBtn'))serverBox();
+  if(e.target.closest('#outBtn'))confirmBox('로그아웃할까요?','같은 기기에서 다시 들어오면 새 계정이 만들어져요.','로그아웃',()=>{E.logout();location.reload()});
+},true);
+async function sellFlow(u,btn){
+  if(sellArm[u]&&now()-sellArm[u]<3000){delete sellArm[u];const r=await act('sell',{u});if(r){toast(r.price?`${BY[r.item.id].n} ${P(r.price)}에 판매했어요`:'버렸어요');renderView(true);if(D)drawDetail(true)}return}
+  sellArm[u]=now();btn.textContent='한 번 더 누르면 판매';btn.classList.add('hot');setTimeout(()=>{if(sellArm[u]){delete sellArm[u];renderView(true);if(D)drawDetail(true)}},3000);
+}
+
+// ---------- 상세 시트 ----------
+const RANGES=[['6시간',6*36e5],['1일',864e5],['1주',7*864e5],['1개월',30*864e5],['3개월',90*864e5]];
+let D=null;
+function openDetail(id){
+  const it=BY[id];if(!it)return;const L=sizes(it);
+  D={id,sz:L.length===1?L[0]:(D&&D.id===id?D.sz:null),rng:D?.rng||864e5,h:{}};
+  $('sheet').hidden=false;document.body.style.overflow='hidden';
+  $('sheetBody').innerHTML=`<div class="stop"><span class="grab"></span><span class="crumb">${CATS[it.cat].n} › ${CATS[it.cat].s[it.sub]}</span><button class="btn sm ghost" id="shX">닫기</button></div>
+    ${art(it,'dart')}<div class="dbrand">${esc(it.br)}</div><div class="dname">${esc(it.n)}</div>
+    <div class="dmeta">${it.mode==='raffle'?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${it.model?`<span class="tag soft">${esc(it.model)}</span>`:''}<span class="tag soft">인기도 ${it.pop}</span><span class="tag ok" id="dGot" hidden>도감 등록</span></div>
+    <div class="hype"><i style="width:${it.pop}%"></i></div><p class="note">${esc(it.note)}</p>
+    <div id="dPrice"></div><div class="dbox" id="dDrop"></div><div class="dbox" id="dChart"></div><div class="dbox" id="dTrade"></div><div class="dbox" id="dMine"></div><div class="dbox" id="dRel"></div>
+    <p class="note" style="text-align:center"><button class="btn sm ghost" data-img="${it.id}">내 사진으로 바꾸기</button></p>`;
+  $('sheetBody').scrollTop=0;drawDetail(true);$('shX').focus();
+}
+function closeDetail(){D=null;$('sheet').hidden=true;document.body.style.overflow='';renderView(true)}
+function drawDetail(all){
+  if(!D)return;const it=BY[D.id],n=now(),s=S(),b=Math.floor(n/BK);
+  const put=(k,h)=>{if(D.h[k]!==h){D.h[k]=h;$(k).innerHTML=h}};
+  $('dGot').hidden=!s.dex[it.id];
+  const t=openAt(it,n,s.prac[it.id]),live=isLive(it,t,n),raf=it.mode==='raffle',L=sizes(it);
+  if(all||D.b!==b){D.b=b;
+    const sz=D.sz,a=ask(it,n,sz||undefined),bd=bid(it,n,sz||undefined);
+    put('dPrice',`<div class="price2"><div>즉시 구매가${sz&&sz!=='ONE'?` · ${sz}`:''}<b class="num">${P(a)}</b></div><div>즉시 판매가${sz&&sz!=='ONE'?` · ${sz}`:''}<b class="num">${P(bd)}</b></div></div>
+      ${L.length>1?`<div class="sizes" role="group" aria-label="사이즈">${L.map(z=>{const [d,st]=sizeShare(it,z);return `<button data-sz="${z}" aria-pressed="${sz===z}" class="${d/st>1.12?'hot':''}">${z}<small>${won(ask(it,n,z)/1000)}천</small></button>`}).join('')}</div>`:''}
+      <div class="acts"><button class="btn" data-buy="${it.id}">${sz?`구매 ${P(a)}`:'사이즈 고르고 구매'}</button></div>
+      <p class="note">발매가 ${P(it.price)}${it.est?'(추정)':''} · 프리미엄 <b class="pl ${a>=it.price?'up':'dn'}">${pct(a/it.price-1)}</b> · 판매가는 수수료 6%를 뺀 금액이에요.${it.cat==='food'?' 먹거리는 3시간 뒤 상해서 가치가 0이 돼요.':''}</p>`);
+    const H=history(it,D.rng,60,n);put('dChart',chartHTML(it,H,D.rng,n));
+    const tr=trades(it,n,8);put('dTrade',`<h3>최근 거래 <small>체결가</small></h3><table class="tr"><tr><th>사이즈</th><th>시간</th><th>거래가</th></tr>${tr.map(x=>`<tr><td>${x.sz}</td><td>${ago(x.t)}</td><td class="num">${P(x.p)}</td></tr>`).join('')}</table>`);
+    let rel=IT.filter(x=>x.fid===it.fid&&x!==it);if(rel.length<6)rel=rel.concat(IT.filter(x=>x.br===it.br&&x.fid!==it.fid));if(rel.length<6)rel=rel.concat(IT.filter(x=>x.cat===it.cat&&x.sub===it.sub&&x.br!==it.br).sort((a,b)=>b.pop-a.pop));
+    put('dRel',`<h3>함께 보면 좋은 제품</h3><div class="rel">${rel.slice(0,12).map(x=>`<div class="card" data-d="${x.id}">${art(x)}<div class="nm">${esc(x.n)}</div><div class="num" style="font-size:13px">${P(mkt(x,n))}</div></div>`).join('')}</div>`);
+  }
+  const entry=raf&&s.raf.find(r=>r.key===dropKey(it,t)),odds=raf?raffleChance(it,t,D.sz||sizes(it)[0]):0;
+  put('dDrop',`<h3>드롭 정보 <small>${raf?'추첨 · 10분 접수 → 2분 뒤 발표':'선착순 · 오픈 1분, 빨리 누를수록 앞 번호'}</small></h3>
+    <p class="dlive${live?' on':''}">${live?`● 지금 ${raf?'응모 접수':'오픈'} 중 · <span data-cd="${t+winLen(it)}">${mmss(t+winLen(it)-n)}</span> 남음`:`다음 ${raf?'응모':'오픈'} ${hm(t)} · <span data-cd="${t}">${mmss(t-n)}</span> 남음`}</p>
+    <div class="stats"><div>한정 수량<b>${won(it.stock)}개</b></div>${raf?`<div>예상 응모<b>${won(applicants(it,t))}명</b></div><div>당첨 확률${D.sz?'':'(대략)'}<b>${(odds*100).toFixed(1)}%</b></div>`:`<div>예상 대기<b>${won(crowd(it,t))}명</b></div><div>경쟁률<b>${won(Math.max(1,Math.round(crowd(it,t)/it.stock)))}:1</b></div>`}<div>발매가<b>${won(it.price)}</b></div></div>
+    <div class="acts">${entry?`<button class="btn" disabled>응모 완료 · 발표 ${hm(entry.ann)}</button>`:ctaHTML(it,t,n).replace(/btn sm/g,'btn')}</div>`);
+  const mine=s.inv.filter(o=>o.id===it.id);
+  put('dMine',mine.length?`<h3>내 보관함 <small>${mine.length}개</small></h3><div class="minel">${mine.map(o=>{const ex=expired(o,it,n),v=ex?0:bid(it,n,o.sz),pl=v-o.paid;return `<div class="mrow"><span>${o.sz!=='ONE'?`<b>${o.sz}</b> · `:''}#${won(o.s)} · ${o.via} ${P(o.paid)} <span class="pl ${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}</span></span><button class="btn sm ghost" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button></div>`}).join('')}</div>`
+    :`<h3>내 보관함 <small>${s.dex[it.id]?'도감 등록됨':'아직 도감에 없어요'}</small></h3><p class="note" style="margin:0">갖고 있지 않아요. 드롭에서 발매가로 얻거나 리셀가로 살 수 있어요.</p>`);
+}
+function chartHTML(it,v,span,n){
+  const N=v.length,mn=Math.min(...v),mx=Math.max(...v),lo=Math.min(mn,it.price)*0.98,hi=Math.max(mx,it.price)*1.02,r=hi-lo||1;
+  const X=i=>(i/(N-1)*300).toFixed(1),Y=y=>(8+(1-(y-lo)/r)*104).toFixed(1);
+  const pts=v.map((y,i)=>`${X(i)},${Y(y)}`).join(' '),chg=v[N-1]-v[0],col=chg>=0?'var(--up)':'var(--down)';
+  const lab=t=>span>=864e5*2?new Date(t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}):hm(t);
+  return `<h3>시세 <span class="rng">${RANGES.map(([l,m])=>`<button data-r="${m}" aria-pressed="${m===D.rng}">${l}</button>`).join('')}</span></h3>
+    <div class="cax" style="margin:0 0 4px"><span id="cv" class="num" style="font-size:20px;color:var(--ink)">${P(v[N-1])}</span><span class="pl ${chg>=0?'up':'dn'}">${chg>=0?'+':''}${won(chg)}P (${pct(chg/v[0])})</span></div>
+    <svg class="chart" id="chart" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="시세 그래프" data-n="${N}" data-span="${span}">
+    <polygon points="0,120 ${pts} 300,120" fill="${col}" opacity=".1"/>
+    <line x1="0" x2="300" y1="${Y(it.price)}" y2="${Y(it.price)}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <line id="cx" x1="0" x2="0" y1="0" y2="120" stroke="var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0"/></svg>
+    <div class="cax"><span>${lab(n-span)}</span><span>최고 ${won(mx)} · 최저 ${won(mn)} · 점선 = 발매가</span><span>지금</span></div>`;
+}
+$('sheet').addEventListener('pointermove',e=>{const c=e.target.closest('#chart');if(!c||!D)return;const rc=c.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-rc.left)/rc.width));
+  const it=BY[D.id],span=D.rng,n=now(),t=n-span*(1-f),v=mkt(it,t);$('cx').setAttribute('x1',f*300);$('cx').setAttribute('x2',f*300);$('cx').setAttribute('opacity','.4');
+  $('cv').textContent=`${P(v)} · ${span>=864e5*2?new Date(t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})+' ':''}${hm(t)}`});
+$('sheet').addEventListener('pointerleave',()=>{if(D){D.h.dChart='';drawDetail(true)}},true);
+$('sheet').onclick=async e=>{
+  if(e.target===$('sheet')||e.target.id==='shX'){closeDetail();return}
+  const it=D&&BY[D.id];if(!it)return;
+  const r=e.target.closest('[data-r]');if(r){D.rng=+r.dataset.r;D.h.dChart='';drawDetail(true);return}
+  const z=e.target.closest('[data-sz]');if(z){D.sz=z.dataset.sz;drawDetail(true);return}
+  const bu=e.target.closest('[data-buy]');if(bu){if(!D.sz){toast('사이즈를 먼저 골라주세요');return}const x=await act('buy',{id:it.id,sz:D.sz});if(x){toast(`${it.n} ${P(x.price)}에 구매했어요`);D.h={};drawDetail(true)}return}
+  const se=e.target.closest('[data-sell]');if(se){await sellFlow(+se.dataset.sell,se);return}
+  const im=e.target.closest('[data-img]');if(im){pickImg(it.id);return}
+  const pr=e.target.closest('[data-prac]');if(pr){startPractice(pr.dataset.prac);return}
+  const rm=e.target.closest('[data-room]');if(rm){openRoom(it);return}
+  const d=e.target.closest('[data-d]');if(d){openDetail(d.dataset.d);$('sheetBody').scrollTop=0}
+};
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('modal').hidden)closeModal();else if(!$('q').hidden)closeRoom();else if(D)closeDetail()}});
+// 내 사진 (이 기기에만)
+const fi=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});document.body.appendChild(fi);let imgFor=null;
+function pickImg(id){imgFor=id;fi.value='';fi.click()}
+fi.onchange=()=>{const f=fi.files[0];if(!f||!imgFor)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,480/Math.max(im.width,im.height));c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  IMG[imgFor]=c.toDataURL('image/jpeg',0.82);try{localStorage.setItem('openrun-img',JSON.stringify(IMG));toast('사진을 넣었어요 (이 기기에만 보여요)')}catch(e){toast('저장 공간이 부족해요')}if(D){const id=D.id;openDetail(id)}};im.src=rd.result};rd.readAsDataURL(f)};
+
+// ---------- 드롭 대기실 ----------
+let Q=null;
+const ease=x=>1-Math.pow(1-x,2.4);
+function openRoom(it){
+  const n=now(),t=openAt(it,n,S().prac[it.id]);const L=sizes(it);
+  if(it.mode==='raffle'&&S().raf.some(r=>r.key===dropKey(it,t))){toast('이미 응모했어요. 발표를 기다려 주세요');return}
+  $('qBody').dataset.st='';Q={it,t,key:dropKey(it,t),phase:'lobby',sz:L.length===1?L[0]:(D&&D.id===it.id?D.sz:null),early:0,block:0};
+  $('q').hidden=false;document.body.style.overflow='hidden';if(E.watch)E.watch(Q.key);drawQ();
+}
+async function closeRoom(){
+  if(Q&&(Q.phase==='queue'||Q.phase==='verify')){await act('fcfsLeave');toast('대기열을 나와서 번호표가 취소됐어요')}
+  Q=null;$('q').hidden=true;if(E.watch)E.watch('');document.body.style.overflow=D?'hidden':'';renderView(true);if(D)drawDetail(true);
+}
+$('qx').onclick=closeRoom;
+const qhead=it=>`${art(it,'qart')}<div class="qname">${esc(it.n)}</div><div class="qsub">${it.mode==='raffle'?'추첨':'선착순'} · 한정 ${won(it.stock)}개 · 발매가 ${P(it.price)}</div>`;
+function drawQ(){
+  if(!Q)return;const {it}=Q,n=now(),B=$('qBody'),raf=it.mode==='raffle',L=sizes(it);
+  const set=(id,v)=>{const el=document.getElementById(id);if(el&&el.textContent!==String(v))el.textContent=v};
+  const build=(st,html)=>{if(B.dataset.st!==st){B.dataset.st=st;B.innerHTML=html;return true}return false};
+  if(Q.phase==='lobby'){
+    const left=Q.t-n,end=Q.t+winLen(it),closed=n>=end,live=!closed&&left<=0,blocked=Q.block>n;
+    const total=crowd(it,Q.t),inRoom=Math.round(total*Math.min(1,Math.max(.06,1-left/180000)));
+    const sizeHTML=L.length>1?`<div class="qsub">사이즈를 고르세요${raf?'':' · 인기 사이즈일수록 경쟁이 세요'}</div><div class="qsz">${L.map(z=>`<button data-qs="${z}" aria-pressed="${Q.sz===z}">${z}<small>${raf?(raffleChance(it,Q.t,z)*100).toFixed(1)+'%':won(stockOf(it,z))+'개'}</small></button>`).join('')}</div>`:'';
+    build(['lobby',closed,live,Q.sz,blocked,Q.warn||''].join('|'),qhead(it)+(closed?`<div class="big num">마감</div><p class="qsub">이번 회차는 끝났어요. 다음 ${raf?'응모':'오픈'}은 ${hm(openAt(it,n))}</p><button class="qbtn" id="qok">닫기</button>`
+      :`<div class="big num" id="qBig" aria-live="polite"></div><p class="qsub" id="qMsg"></p>
+      <div class="qstats"><div><b id="qRoom"></b>대기실 인원</div>${E.mode==='remote'?`<div><b id="qReal"></b>실제 플레이어</div>`:''}<div><b>${raf?won(applicants(it,Q.t)):won(it.stock)}</b>${raf?'예상 응모자':'한정 수량'}</div></div>
+      ${sizeHTML}<button class="qbtn ${raf?'raf':''}" id="enter" ${blocked?'disabled':''}>${blocked?'매크로 의심 · 잠시 대기':raf?'응모하기':'입장하기'}</button><p class="warn">${esc(Q.warn||'')}</p>`));
+    if(closed)return;
+    set('qBig',live?(raf?'응모 중':'OPEN'):mmss(left));
+    set('qMsg',live?(raf?`응모 마감까지 ${mmss(end-n)}`:'지금 누르는 순서대로 번호표가 나와요'):'오픈 순간 바로 눌러야 앞 번호를 받아요. 미리 연타하면 매크로로 의심받아요');
+    set('qRoom',won(inRoom));set('qReal',won(E.room(Q.key)));
+    return;
+  }
+  const tk=Q.tk;
+  if(Q.phase==='queue'){
+    const p=Math.min(1,(n-tk.at)/tk.dur),e=ease(p),ahead=Math.max(0,Math.round((tk.pos-1)*(1-e)));
+    const left=Math.max(0,Math.round(tk.stock-(tk.stock-Math.max(0,tk.left))*e)),top=Math.max(0.1,(tk.pos/Math.max(1,tk.total))*100);
+    build('queue',qhead(it)+`<p class="qsub">반응 속도 <b>${(tk.react/1000).toFixed(2)}초</b> · 상위 ${top<1?top.toFixed(1):Math.round(top)}%</p><p class="qsub">내 앞 대기</p><div class="big num" id="qAhead"></div>
+      <div class="qbar"><i id="qBar"></i></div>
+      <div class="qstats"><div><b id="qLeft"></b>남은 재고${tk.sz!=='ONE'?` (${tk.sz})`:''}</div><div><b>${won(tk.pos)}</b>내 번호표</div><div><b id="qTot"></b>전체 대기</div></div><p class="warn" id="qWarn"></p>`);
+    set('qAhead',won(ahead));$('qBar').style.width=(e*100).toFixed(1)+'%';set('qLeft',won(left));$('qLeft').style.color=left<tk.stock*0.15?'#ff7b5c':'';
+    set('qTot',won(Math.round(tk.total*(0.4+0.6*e))));set('qWarn',left<tk.stock*0.2&&left>0?'재고가 빠르게 줄고 있어요…':'창을 닫으면 번호표가 사라져요');
+    if(p>=1){if(tk.left<=0){finishPay();return}Q.phase='verify';Q.code=String(1000+Math.floor(Math.random()*9000));Q.typed='';drawQ()}
+    return;
+  }
+  if(Q.phase==='verify'||Q.phase==='pay'){
+    const rem=tk.front+PAYWIN-n,left=tkLeft(tk,n);
+    if(rem<=0||left<1){finishPay();return}
+    const head=qhead(it)+`<p class="qsub">내 차례! <b id="qRem"></b> 안에 끝내세요</p><div class="qstats"><div><b id="qLeft2"></b>남은 재고</div><div><b>${won(tk.pos)}</b>내 번호표</div></div>`;
+    if(Q.phase==='verify')build('verify',head+`<p class="qsub">봇 방지 보안문자를 입력하세요</p><div class="code" id="qCode">${Q.code}</div><div class="typed" id="typed"></div><div class="pad">${[1,2,3,4,5,6,7,8,9,'←',0,'C'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`);
+    else build('pay',head+`<div class="ticket">${art(it)}<b>${esc(it.n)}</b><div class="muted" style="font-size:13px">${tk.sz!=='ONE'?'사이즈 '+tk.sz+' · ':''}${P(it.price)}</div></div><button class="qbtn" id="pay">${P(it.price)} 결제하기</button><p class="warn">${S().coins<it.price?'포인트가 부족해요!':''}</p>`);
+    set('qRem',mmss(rem));set('qLeft2',won(Math.floor(left)));$('qLeft2').style.color=left<5?'#ff7b5c':'';
+    if(Q.phase==='verify')set('typed',Q.typed.padEnd(4,'·'));
+  }
+}
+$('qBody').addEventListener('click',async e=>{
+  if(!Q)return;const {it}=Q;
+  const qs=e.target.closest('[data-qs]');if(qs){Q.sz=qs.dataset.qs;Q.warn='';drawQ();return}
+  if(e.target.closest('#enter')){
+    const n=now();
+    if(n<Q.t){Q.early++;if(Q.early>=3){Q.block=n+2500;Q.early=0;Q.warn='오픈 전 연타는 매크로로 의심받아요 (2.5초 입장 불가)'}else Q.warn='아직 오픈 전이에요';drawQ();return}
+    if(Q.block>n)return;
+    if(!Q.sz){Q.warn='사이즈를 먼저 골라주세요';drawQ();return}
+    if(it.mode==='raffle'){const r=await act('raffleEnter',{id:it.id,sz:Q.sz});if(r)showRaffleDone(r);return}
+    const tk=await act('fcfsEnter',{id:it.id,sz:Q.sz});if(tk){Q.tk=tk;Q.phase='queue';drawQ()}return;
+  }
+  const k=e.target.closest('[data-k]');if(k&&Q.phase==='verify'){const v=k.dataset.k;
+    if(v==='C')Q.typed='';else if(v==='←')Q.typed=Q.typed.slice(0,-1);else if(Q.typed.length<4)Q.typed+=v;
+    if(Q.typed.length===4){if(Q.typed===Q.code){Q.phase='pay';drawQ();return}const c=$('qCode');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');Q.typed=''}
+    drawQ();return}
+  if(e.target.closest('#pay'))finishPay();
+  if(e.target.closest('#qok'))closeRoom();
+  if(e.target.closest('#qgo')){closeRoom();go('my');myTab=e.target.closest('#qgo').dataset.tab||'inv';renderMy()}
+});
+let paying=false;
+async function finishPay(){
+  if(!Q||paying)return;paying=true;const {it}=Q,tk=Q.tk;Q.phase='done';
+  const r=await act('fcfsPay');paying=false;if(!Q)return;const B=$('qBody');
+  B.dataset.st='done';if(r&&r.ok){burst();B.innerHTML=`<div class="big num" style="color:#7ee2b0;font-size:64px">성공</div><div class="ticket">${art(it)}<b>${esc(it.n)}</b><div class="cut"></div><div class="num" style="font-size:30px">#${won(r.serial)} <small style="font-size:14px;color:#6f6876">/ ${won(tk.stock)}</small></div><div class="muted" style="font-size:12px">${tk.sz!=='ONE'?'사이즈 '+tk.sz+' · ':''}지금 팔면 ${P(bid(it,now(),tk.sz))}</div></div><button class="qbtn" id="qgo">보관함 보기</button>`}
+  else B.innerHTML=qhead(it)+`<div class="big num" style="color:#8c8494;font-size:64px">품절</div><p class="qsub">${esc(r?r.why:'결제에 실패했어요')}</p><p class="qsub">리셀 시세는 지금 ${P(mkt(it,now()))}예요.</p><button class="qbtn" id="qok">다음 드롭 노리기</button>`;
+}
+function showRaffleDone(r){const it=Q.it;Q.phase='done';$('qBody').dataset.st='done';
+  $('qBody').innerHTML=qhead(it)+`<div class="big num" style="font-size:56px">응모 완료</div><p class="qsub">${r.sz!=='ONE'?'사이즈 '+r.sz+' · ':''}예상 응모자 ${won(r.app)}명 · 당첨 확률 약 ${(r.ch*100).toFixed(1)}%</p>
+    <p class="qsub">발표 <b>${hm(r.ann)}</b> (<span data-cd="${r.ann}">${mmss(r.ann-now())}</span> 뒤). 당첨되면 발매가가 자동 결제돼요.<br>다른 응모도 함께 넣을 수 있어요.</p>
+    <button class="qbtn raf" id="qok">다른 응모 보러 가기</button>`;
+}
+function burst(){const c=document.createElement('div');c.className='confetti';const cols=['#ff4d2e','#ffb347','#7ee2b0','#6fb7ff','#c9b7e8'];
+  c.innerHTML=Array.from({length:48},(_,k)=>`<i style="left:${Math.random()*100}%;background:${cols[k%5]};animation-delay:${Math.random()*.4}s;animation-duration:${1.2+Math.random()}s"></i>`).join('');document.body.appendChild(c);setTimeout(()=>c.remove(),2600)}
+
+// ---------- 모달 ----------
+let modalOnClose=null;
+function modal(html,setup,onClose){$('modalBody').innerHTML=html;$('modal').hidden=false;modalOnClose=onClose||null;if(setup)setup($('modalBody'))}
+function closeModal(){$('modal').hidden=true;const f=modalOnClose;modalOnClose=null;if(f)f()}
+$('modal').addEventListener('click',e=>{if(e.target===$('modal')||e.target.closest('[data-close]'))closeModal()});
+function confirmBox(title,body,ok,fn){modal(`<h3>${esc(title)}</h3><p class="muted">${esc(body)}</p><div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="cfOk">${esc(ok)}</button></div>`,m=>{m.querySelector('#cfOk').onclick=()=>{closeModal();fn()}})}
+// 추첨 결과: 한꺼번에 여러 개 나와도 하나씩 차례로 보여준다
+const RQ=[];let showingR=false;
+function queueResults(list){for(const r of list)RQ.push(r);if(!showingR)nextResult()}
+function nextResult(){
+  const r=RQ.shift();if(!r){showingR=false;return}showingR=true;const it=BY[r.id];
+  modal(`<div class="mres">${art(it)}<div class="muted" style="font-size:13px">${esc(it.br)} · ${r.sz!=='ONE'?r.sz+' · ':''}추첨 발표${RQ.length?` (남은 발표 ${RQ.length}개)`:''}</div><h3>${esc(it.n)}</h3><div id="rv" class="drum" style="margin:14px 0">두구두구…</div><div id="rb"></div></div>`,null,()=>setTimeout(nextResult,250));
+  setTimeout(()=>{const w=r.st==='win';if(w)burst();const rv=$('rv');if(!rv)return;rv.className='verdict '+(w?'win':'lose');rv.textContent=w?'당첨!':r.st==='nofund'?'결제 실패':'미당첨';
+    $('rb').innerHTML=`<p class="muted">${w?`#${won(r.serial)} · 발매가 ${P(it.price)} 결제 완료 · 지금 팔면 ${P(bid(it,now(),r.sz))}`:r.st==='nofund'?'당첨됐지만 포인트가 부족했어요':`당첨 확률 ${(r.ch*100).toFixed(1)}% · 응모 ${won(r.app)}명`}</p><button class="btn wide ${w?'hot':''}" data-close>${RQ.length?'다음 발표 보기':'확인'}</button>`},1400);
+}
+$('bell').onclick=()=>{const L=S().log;
+  modal(`<h3>알림</h3>${L.length?`<div class="log">${L.map(l=>`<div class="li ${l.read?'':'unread'}" ${l.id?`data-li="${l.id}"`:''}><span class="ic">${l.kind==='win'?'🎉':l.kind==='bonus'?'🎁':'📭'}</span><div><b>${esc(l.title)}</b>${esc(l.body)}<br><small>${ago(l.t)}</small></div></div>`).join('')}</div>`:'<p class="muted">아직 알림이 없어요.</p>'}<button class="btn wide ghost" data-close>닫기</button>`,
+    m=>{m.querySelector('.log')?.addEventListener('click',e=>{const li=e.target.closest('[data-li]');if(li){closeModal();openDetail(li.dataset.li)}})});
+  if(L.some(l=>!l.read))act('read').then(renderHeader);
+};
+function askNick(change){
+  modal(`<h3>${change?'닉네임 바꾸기':'오픈런 클럽에 오신 걸 환영해요'}</h3><p class="muted">${change?'':'한정판 드롭에 줄 서고, 응모하고, 리셀로 자산을 불려 보세요. 시작 포인트 300,000P · 매일 출석 +100,000P'}</p>
+    <input class="fld" id="nk" maxlength="12" placeholder="닉네임 (최대 12자)" value="${esc(S()?.nick||'')}" autocomplete="nickname"><button class="btn hot wide" id="nkOk">${change?'저장':'시작하기'}</button>`,
+    m=>{const i=m.querySelector('#nk');i.focus();const ok=async()=>{const v=i.value.trim();if(!v){i.focus();return}
+      if(E.needJoin){try{await E.init(v);E.needJoin=false;afterInit()}catch(e){toast(e.message);return}}else await act('nick',{nick:v});closeModal();renderView(true)};
+      m.querySelector('#nkOk').onclick=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()}});
+}
+function serverBox(){
+  modal(`<h3>서버 연결</h3><p class="muted">서버에 연결하면 같은 드롭에서 다른 사람과 진짜로 재고를 두고 경쟁하고, 랭킹이 실시간으로 바뀌어요. 비워 두고 저장하면 오프라인으로 돌아가요.</p>
+    <input class="fld" id="sv" placeholder="https://서버주소" value="${esc(localStorage.getItem('openrun-v2-server')||'')}" inputmode="url"><div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="svOk">저장하고 다시 열기</button></div>`,
+    m=>{m.querySelector('#svOk').onclick=()=>{const v=m.querySelector('#sv').value.trim();if(v)localStorage.setItem('openrun-v2-server',v);else{localStorage.setItem('openrun-v2-server','');localStorage.setItem('openrun-v2-offline','1')}location.reload()}});
+}
+
+// ---------- 1초 루프 ----------
+let lastB=-1,sec=0,cdZero=false;
+function loop(){
+  if(!E)return;sec++;const n=now();E.tick();
+  for(const el of document.querySelectorAll('[data-cd]')){const ms=+el.dataset.cd-n;if(ms<=0&&ms>-1500)cdZero=true;el.textContent=mmss(ms)}
+  const b=Math.floor(n/BK);
+  if(cdZero||b!==lastB||sec%10===0){cdZero=false;lastB=b;if(!document.hidden&&$('q').hidden){if(cur==='home'||cur==='my')renderView();else if(cur==='drops')renderDrops();else if(cur==='shop')renderShop();renderHeader()}}
+  else if(cur==='drops')renderDrops();
+  if(D)drawDetail(b!==D.b);
+  if(sec%4===0)rollTicker();
+}
+setInterval(loop,1000);
+setInterval(()=>{if(Q&&!$('q').hidden&&Q.phase!=='done')drawQ()},120);
+
+// ---------- 시작 ----------
+async function boot(){
+  const off=localStorage.getItem('openrun-v2-offline')==='1'&&!new URLSearchParams(location.search).get('server');
+  const srv=off?null:await pickServer();
+  if(srv){try{E=new RemoteEngine(srv);const st=await E.init();if(!st){E.needJoin=true;E.state={nick:'',coins:300000,inv:[],raf:[],log:[],dex:{},prac:{},st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0}}}}catch(e){console.warn(e);E=null}}
+  if(!E){E=new LocalEngine();await E.init()}
+  E.on((type,data)=>{if(type==='state'){renderHeader();if(cur==='my'||cur==='home')renderView()}if(type==='results')queueResults(data);if(type==='feed'&&sec>1&&data.me==null)rollTicker();if(type==='conn')renderHeader();if(type==='rooms'&&Q)drawQ()});
+  drawFilters();go('home');rollTicker();
+  if(!S().nick||E.needJoin)askNick(false);else afterInit();
+}
+function afterInit(){renderHeader()}
+boot();

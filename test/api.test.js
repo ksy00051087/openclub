@@ -1,0 +1,77 @@
+// 서버 API 통합 테스트: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {IT,openAt,winLen} from '../js/core.js';
+
+const PORT=18000+Math.floor(Math.random()*1000),BASE=`http://localhost:${PORT}`;
+const DIR=mkdtempSync(path.join(tmpdir(),'openrun-'));
+let srv;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function call(p,body,token){const r=await fetch(BASE+p,{method:body?'POST':'GET',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,j:await r.json()}}
+const op=(token,o,args)=>call('/api/op',{op:o,args},token);
+
+test.before(async()=>{
+  srv=spawn(process.execPath,['server/server.js'],{env:{...process.env,PORT:String(PORT),DATA_DIR:DIR},stdio:'pipe'});
+  for(let i=0;i<50;i++){try{if((await fetch(BASE+'/api/hello')).ok)return}catch(e){}await sleep(100)}
+  throw new Error('서버가 안 떠요');
+});
+test.after(()=>{srv.kill();try{rmSync(DIR,{recursive:true,force:true})}catch(e){}});
+
+test('hello와 정적 파일', async()=>{
+  const {j}=await call('/api/hello');assert.equal(j.app,'openrun');
+  const r=await fetch(BASE+'/');assert.equal(r.status,200);assert.match(await r.text(),/오픈런/);
+  assert.equal((await fetch(BASE+'/server/server.js')).status,404);
+  assert.equal((await fetch(BASE+'/data/openrun.db')).status,404);
+});
+
+test('가입·중복 닉네임·인증', async()=>{
+  const a=await call('/api/join',{nick:'테스터A'});assert.equal(a.status,200);assert.equal(a.j.state.coins,300000);
+  const dup=await call('/api/join',{nick:'테스터a'});assert.equal(dup.status,400);
+  assert.equal((await call('/api/state',null,'nope')).status,401);
+  assert.equal((await call('/api/join',{nick:'x'})).status,400);
+});
+
+test('응모 두 개가 모두 들어가고 중복 응모는 막힌다', async()=>{
+  const {j:{token}}=await call('/api/join',{nick:'응모왕'}),{sizes}=await import('../js/core.js');
+  const [x,y]=IT.filter(it=>it.mode==='raffle'&&it.price<60000);
+  await op(token,'practice',{id:x.id});await op(token,'practice',{id:y.id});await sleep(5200);
+  const r1=await op(token,'raffleEnter',{id:x.id,sz:sizes(x)[0]}),r2=await op(token,'raffleEnter',{id:y.id,sz:sizes(y)[0]});
+  assert.equal(r1.status,200,JSON.stringify(r1.j));assert.equal(r2.status,200,JSON.stringify(r2.j));
+  assert.equal(r2.j.state.raf.filter(r=>r.st==='wait').length,2);
+  const again=await op(token,'raffleEnter',{id:x.id,sz:sizes(x)[0]});assert.equal(again.status,400);assert.match(again.j.error,/이미/);
+});
+
+test('선착순 연습: 입장 → 결제 → 판매 → 랭킹', async()=>{
+  const {sizes}=await import('../js/core.js');
+  const it=IT.find(i=>i.mode==='wait'&&i.price<40000&&sizes(i).length===1);
+  const A=(await call('/api/join',{nick:'빠른손'})).j.token,B=(await call('/api/join',{nick:'느린손'})).j.token;
+  // 연습 회차는 사람마다 따로라서, 같은 회차 경쟁은 실제 드롭 시간으로만 생긴다. 여기서는 흐름만 확인
+  await op(A,'practice',{id:it.id});await sleep(5150);
+  const e=await op(A,'fcfsEnter',{id:it.id,sz:'ONE'});assert.equal(e.status,200,JSON.stringify(e.j));
+  const tk=e.j.result;assert.ok(tk.pos>=1);
+  await sleep(Math.max(0,tk.front-Date.now())+50);
+  const pay=await op(A,'fcfsPay');assert.equal(pay.status,200);
+  if(pay.j.result.ok){assert.equal(pay.j.state.inv.length,1);assert.equal(pay.j.state.coins,300000-it.price)}
+  // 판매
+  if(pay.j.result.ok){const u=pay.j.state.inv[0].u;const s=await op(A,'sell',{u});assert.equal(s.status,200);assert.equal(s.j.state.inv.length,0)}
+  const rank=await call('/api/rank');assert.ok(rank.j.rank.some(r=>r.nick==='빠른손'));
+  void B;
+});
+
+test('리셀 구매는 포인트가 모자라면 거절', async()=>{
+  const t=(await call('/api/join',{nick:'가난뱅이'})).j.token,{sizes}=await import('../js/core.js');
+  const rich=IT.slice().sort((a,b)=>b.price-a.price)[0];
+  const r=await op(t,'buy',{id:rich.id,sz:sizes(rich)[0]});assert.equal(r.status,400);assert.match(r.j.error,/부족/);
+});
+
+test('SSE로 상태가 온다', async()=>{
+  const t=(await call('/api/join',{nick:'실시간'})).j.token;
+  const ctl=new AbortController();const r=await fetch(BASE+'/api/events?token='+t,{signal:ctl.signal});
+  assert.equal(r.headers.get('content-type'),'text/event-stream');
+  const rd=r.body.getReader();const got=new Promise(async res=>{let s='';while(true){const {value,done}=await rd.read();if(done)break;s+=new TextDecoder().decode(value);if(s.includes('event: state'))return res(true)}});
+  await op(t,'read');assert.equal(await Promise.race([got,sleep(2000).then(()=>false)]),true);ctl.abort();
+});

@@ -1,0 +1,186 @@
+// 오픈런 클럽 서버: 정적 파일 + 게임 API + 실시간(SSE). 외부 패키지 없이 Node 22.13+ / 24 에서 실행.
+//   node server/server.js        (PORT=8787, DATA_DIR=./data)
+// 게임 규칙은 브라우저와 같은 js/rules.js · js/core.js 를 그대로 쓴다. 서버가 상태의 주인이라 조작이 불가능하다.
+import http from 'node:http';
+import {readFile,stat,mkdir} from 'node:fs/promises';
+import {randomUUID,randomInt} from 'node:crypto';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {DatabaseSync} from 'node:sqlite';
+import * as R from '../js/rules.js';
+import {IT,BY,hs,mkt,worth,openAt,dropKey} from '../js/core.js';
+
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const PORT=+process.env.PORT||8787;
+const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
+const VERSION='0.5.0';
+await mkdir(DATA,{recursive:true});
+
+// ---------- 저장소 ----------
+const db=new DatabaseSync(path.join(DATA,'openrun.db'));
+db.exec(`PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,token TEXT UNIQUE NOT NULL,nick TEXT UNIQUE NOT NULL COLLATE NOCASE,state TEXT NOT NULL,created INTEGER,seen INTEGER);
+CREATE TABLE IF NOT EXISTS feed(n INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER,data TEXT);
+CREATE TABLE IF NOT EXISTS drops(key TEXT PRIMARY KEY,data TEXT,t INTEGER);`);
+const q={
+  byToken:db.prepare('SELECT * FROM users WHERE token=?'),
+  byNick:db.prepare('SELECT id FROM users WHERE nick=?'),
+  insert:db.prepare('INSERT INTO users(id,token,nick,state,created,seen) VALUES(?,?,?,?,?,?)'),
+  save:db.prepare('UPDATE users SET state=?,nick=?,seen=? WHERE id=?'),
+  all:db.prepare('SELECT id,nick,state FROM users'),
+  feedAdd:db.prepare('INSERT INTO feed(t,data) VALUES(?,?)'),
+  feedGet:db.prepare('SELECT data FROM feed ORDER BY n DESC LIMIT 30'),
+  feedTrim:db.prepare('DELETE FROM feed WHERE n < (SELECT MAX(n)-200 FROM feed)'),
+  dropGet:db.prepare('SELECT data FROM drops WHERE key=?'),
+  dropPut:db.prepare('INSERT INTO drops(key,data,t) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data'),
+  dropOld:db.prepare('DELETE FROM drops WHERE t<?'),
+};
+
+// 메모리 캐시: 접속한 사용자 상태. 바뀔 때마다 DB에 바로 쓴다.
+const users=new Map(); // id → {id,nick,S}
+function load(row){let u=users.get(row.id);if(u)return u;
+  const S=Object.assign(R.newState(row.nick),JSON.parse(row.state));S.st=Object.assign(R.newState().st,S.st||{});
+  S.inv=S.inv.filter(o=>BY[o.id]);S.raf=S.raf.filter(r=>BY[r.id]);
+  u={id:row.id,nick:row.nick,S};users.set(row.id,u);return u}
+function persist(u){u.S.nick=u.nick;q.save.run(JSON.stringify(u.S),u.nick,Date.now(),u.id)}
+// 서버 시작 시 모든 사용자를 올려 둔다 (추첨 정산 때문에. 팀 시연 규모라 충분)
+for(const row of q.all.all())load(row);
+
+// ---------- 드롭별 실제 플레이어 기록 (멀티플레이 경쟁) ----------
+// key|sz → {e:[누른 시각...], w:실제 구매 수}
+const drops=new Map();
+function dropOf(k){let d=drops.get(k);if(!d){const r=q.dropGet.get(k);d=r?JSON.parse(r.data):{e:[],w:0,ru:[]};drops.set(k,d)}return d}
+function dropSave(k){q.dropPut.run(k,JSON.stringify(drops.get(k)),Date.now())}
+
+// ---------- 실시간 (SSE) ----------
+const clients=new Map(); // id → Set(res)
+const watching=new Map(); // id → {key,t}
+function send(res,ev,data){res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`)}
+function toUser(id,ev,data){for(const res of clients.get(id)||[])send(res,ev,data)}
+function toAll(ev,data){for(const set of clients.values())for(const res of set)send(res,ev,data)}
+let feedMem=q.feedGet.all().map(r=>JSON.parse(r.data));
+function pushFeed(f){f.t=f.t||Date.now();feedMem.unshift(f);feedMem.length=Math.min(feedMem.length,30);
+  if(!f.bot){q.feedAdd.run(f.t,JSON.stringify(f));q.feedTrim.run()}toAll('feed',f)}
+
+// ---------- 게임 요청 처리 ----------
+function op(u,name,a={}){
+  const S=u.S,now=Date.now();let r;
+  switch(name){
+    case 'practice':r=R.practice(S,a.id,now);break;
+    case 'fcfsEnter':{
+      const it=BY[a.id];if(!it)throw new R.GameError('없는 제품이에요');
+      // 같은 회차·사이즈에 나보다 먼저 들어온 실제 플레이어 수와 이미 산 수를 반영
+      const pre=S.tk;
+      const k0=`${R_key(S,it,now)}|${a.sz}`,d=dropOf(k0);
+      const before=d.e.filter(x=>x.u!==u.id&&x.at<now);
+      const ctx={realAhead:before.length,minPos:before.reduce((m,x)=>Math.max(m,x.pos||0),0),realWon:d.w};
+      r=R.fcfsEnter(S,a.id,a.sz,now,ctx);
+      if(r!==pre&&!d.e.some(x=>x.u===u.id)){d.e.push({u:u.id,at:now,pos:r.pos});dropSave(k0)}
+      break}
+    case 'fcfsPay':{const tk=S.tk;r=R.fcfsPay(S,now);
+      if(r.ok&&tk){const k0=`${tk.key}|${tk.sz}`,d=dropOf(k0);d.w++;dropSave(k0);
+        pushFeed({nick:u.nick,kind:'win',id:tk.id,serial:r.serial,prac:tk.prac?1:0})}
+      break}
+    case 'fcfsLeave':r=R.fcfsLeave(S);break;
+    case 'raffleEnter':r=R.raffleEnter(S,a.id,a.sz,now);
+      {const d=dropOf(r.key+'|raf');d.e.push({u:u.id,at:now,sz:r.sz});dropSave(r.key+'|raf');r.real=d.e.length}
+      break;
+    case 'buy':r=R.buy(S,a.id,a.sz,now);break;
+    case 'sell':r=R.sell(S,+a.u,now);if(r.price>r.item.paid*1.3)pushFeed({nick:u.nick,kind:'sell',id:r.item.id,price:r.price});break;
+    case 'nick':{const n=cleanNick(a.nick);const row=q.byNick.get(n);if(row&&row.id!==u.id)throw new R.GameError('이미 쓰는 닉네임이에요');u.nick=n;S.nick=n;r=n;break}
+    case 'read':for(const l of S.log)l.read=true;break;
+    case 'reset':u.S=R.newState(u.nick);R.daily(u.S,now);break;
+    default:throw new R.GameError('알 수 없는 요청');
+  }
+  persist(u);return r;
+}
+// 사용자 기준 현재 회차 키 (연습 회차 포함)
+function R_key(S,it,now){return dropKey(it,openAt(it,now,S.prac[it.id]))}
+function cleanNick(s){const n=String(s||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);if(n.length<2)throw new R.GameError('닉네임은 2글자 이상이에요');return n}
+
+// 1초마다: 추첨 발표, 오래된 대기실 정리
+setInterval(()=>{
+  const now=Date.now();
+  for(const u of users.values()){
+    if(!u.S.raf.some(r=>r.st==='wait'&&r.ann<=now))continue;
+    const out=R.settle(u.S,now,()=>randomInt(1e9)/1e9);
+    if(out.length){persist(u);toUser(u.id,'state',u.S);toUser(u.id,'results',out);
+      for(const r of out)if(r.st==='win')pushFeed({nick:u.nick,kind:'raffle',id:r.id,serial:r.serial,prac:r.prac?1:0})}
+  }
+},1000);
+// 2초마다: 대기실 인원 방송
+setInterval(()=>{const now=Date.now(),rooms={};
+  for(const [id,w] of watching){if(now-w.t>30e3||!clients.has(id)){watching.delete(id);continue}if(w.key)rooms[w.key]=(rooms[w.key]||0)+1}
+  toAll('rooms',{rooms,online:clients.size})},2000);
+// 7초마다: 가상 플레이어 소식 (사람이 적을 때 심심하지 않게)
+setInterval(()=>{const now=Date.now(),slot=Math.floor(now/7000);if(hs('f'+slot)>0.4||!clients.size)return;
+  const it=IT[Math.floor(hs('i'+slot)*IT.length)];
+  pushFeed({nick:BOTS[Math.floor(hs('n'+slot)*BOTS.length)]+(10+Math.floor(hs('m'+slot)*89)),kind:hs('k'+slot)<0.55?'win':'sell',id:it.id,serial:1+Math.floor(hs('s'+slot)*it.stock),price:mkt(it,now),bot:1})},7000);
+// 하루 지난 드롭 기록 정리
+setInterval(()=>{q.dropOld.run(Date.now()-864e5);drops.clear()},36e5);
+const BOTS=['새벽러너','줄서기장인','덩크헌터','리셀왕','번호표','삼바러','캠핑족','빵순이','시계덕후','레고마니아','포카수집','오픈런중독','한정판헌터','성수동','라부부맘'];
+
+// ---------- HTTP ----------
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8'};
+const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,authorization','access-control-allow-methods':'GET,POST,OPTIONS'};
+function json(res,code,obj){res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...CORS});res.end(JSON.stringify(obj))}
+async function body(req){let s='';for await(const c of req){s+=c;if(s.length>2e4)throw new R.GameError('요청이 너무 커요')}return s?JSON.parse(s):{}}
+function auth(req,url){const h=req.headers.authorization||'',t=h.startsWith('Bearer ')?h.slice(7):url.searchParams.get('token');
+  if(!t)return null;const row=q.byToken.get(t);return row?load(row):null}
+
+async function api(req,res,url){
+  const p=url.pathname,now=Date.now();
+  if(p==='/api/hello')return json(res,200,{app:'openrun',v:VERSION,now,online:clients.size,players:users.size});
+  if(p==='/api/join'&&req.method==='POST'){
+    const a=await body(req),nick=cleanNick(a.nick);
+    if(q.byNick.get(nick))throw new R.GameError('이미 쓰는 닉네임이에요');
+    const id=randomUUID(),token=randomUUID()+randomUUID().slice(0,8),S=R.newState(nick);R.daily(S,now);
+    q.insert.run(id,token,nick,JSON.stringify(S),now,now);users.set(id,{id,nick,S});
+    return json(res,200,{token,state:S});
+  }
+  if(p==='/api/feed')return json(res,200,{feed:feedMem});
+  if(p==='/api/rank'){
+    const L=[...users.values()].map(u=>({nick:u.nick,worth:worth(u.S,now),wins:u.S.st.wins+u.S.st.rwins})).sort((a,b)=>b.worth-a.worth).slice(0,100);
+    return json(res,200,{rank:L});
+  }
+  const u=auth(req,url);if(!u)return json(res,401,{error:'다시 로그인해 주세요'});
+  if(p==='/api/state'){if(R.daily(u.S,now))persist(u);return json(res,200,{state:u.S,now})}
+  if(p==='/api/op'&&req.method==='POST'){const a=await body(req);const result=op(u,a.op,a.args||{});
+    // 다른 탭(같은 계정)에도 상태 반영
+    toUser(u.id,'state',u.S);return json(res,200,{result:result===undefined?null:result,state:u.S})}
+  if(p==='/api/room'&&req.method==='POST'){const a=await body(req);watching.set(u.id,{key:String(a.key||'').slice(0,80),t:now});return json(res,200,{ok:1})}
+  if(p==='/api/events'){
+    res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','connection':'keep-alive','x-accel-buffering':'no',...CORS});
+    res.write('retry: 3000\n\n');
+    let set=clients.get(u.id);if(!set)clients.set(u.id,set=new Set());set.add(res);
+    const ping=setInterval(()=>res.write(': ping\n\n'),20e3);
+    req.on('close',()=>{clearInterval(ping);set.delete(res);if(!set.size)clients.delete(u.id)});
+    return;
+  }
+  json(res,404,{error:'없는 API'});
+}
+
+const DENY=/^\/(server|data|node_modules|\.git|\.claude)(\/|$)|\/\./;
+async function file(req,res,url){
+  let p=decodeURIComponent(url.pathname);if(p.endsWith('/'))p+='index.html';
+  if(DENY.test(p))return json(res,404,{error:'없음'});
+  const f=path.join(ROOT,p);if(!f.startsWith(ROOT+path.sep))return json(res,404,{error:'없음'});
+  try{const s=await stat(f);if(!s.isFile())throw 0;const ext=path.extname(f);if(!MIME[ext])throw 0;
+    // 배포 직후 바로 새 코드가 보이도록 매번 재검증 (안 바뀌었으면 304)
+    const lm=s.mtime.toUTCString();if(req.headers['if-modified-since']===lm){res.writeHead(304);return res.end()}
+    res.writeHead(200,{'content-type':MIME[ext],'cache-control':'no-cache','last-modified':lm});res.end(await readFile(f))}
+  catch(e){json(res,404,{error:'없음'})}
+}
+
+http.createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://x');
+  try{
+    if(req.method==='OPTIONS'){res.writeHead(204,CORS);return res.end()}
+    if(url.pathname.startsWith('/api/'))return await api(req,res,url);
+    if(url.pathname==='/healthz')return json(res,200,{ok:1});
+    return await file(req,res,url);
+  }catch(e){
+    if(e instanceof R.GameError||e instanceof SyntaxError)return json(res,400,{error:e.message});
+    console.error(e);json(res,500,{error:'서버 오류'});
+  }
+}).listen(PORT,()=>console.log(`오픈런 클럽 서버 http://localhost:${PORT}  (사용자 ${users.size}명, 데이터 ${DATA})`));

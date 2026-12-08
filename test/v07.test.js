@@ -10,6 +10,9 @@ const rich=n=>{const S=R.newState(n);S.coins=1e10;return S};
 test('카탈로그: 1000개 이상, id 중복 없음, 모든 그림이 올바른 SVG', ()=>{
   assert.ok(IT.length>=1000,'품목 '+IT.length);
   assert.equal(new Set(IT.map(x=>x.id)).size,IT.length);
+  // 같은 라인 안에 이름이 같은(띄어쓰기·기호·'와/아' 차이만 있는) 배색이 두 번 들어가면 안 된다
+  const norm=s=>s.replace(/[s·×]/g,'').replace(/와/g,'아'),seen=new Map();
+  for(const it of IT){const k=it.fid+'|'+norm(it.n);assert.ok(!seen.has(k),`중복 품목: ${seen.get(k)} = ${it.id} (${it.n})`);seen.set(k,it.id)}
   for(const it of IT){const s=artSVG(it);assert.doesNotMatch(s,/undefined|NaN/,it.id);
     for(const m of s.matchAll(/<[a-z]+\s([^>]*)>/g)){const a=[...m[1].matchAll(/([a-z-]+)="/g)].map(x=>x[1]);assert.equal(new Set(a).size,a.length,it.id+' 속성 중복')}}
 });

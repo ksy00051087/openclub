@@ -14,7 +14,7 @@ js/engine.js          LocalEngine(오프라인, localStorage `openrun-v2`) / Rem
 js/rules.js           게임 규칙: 출석, 연습 드롭, 선착순 입장·결제, 추첨 응모·정산, 리셀 구매·판매
 js/core.js            카탈로그 조립, 사이즈, 시세 mkt(), 드롭 일정 openAt(), 경쟁 모델
 js/art.js             SVG 그림 190여 종 (그림종류 → SH[...])
-js/data/*.js          품목 데이터 (kicks / wear / tech / life + more = 기존 제품군에 덧붙인 배색 { fid: [배색…] })
+js/data/*.js          품목 데이터 (kicks / wear / tech / life / extra = 제품군 줄, more = 기존 제품군에 덧붙인 배색 { fid: [배색…] })
 server/server.js      Node 24 서버: 정적 파일 + /api/* + SSE, node:sqlite (data/openrun.db)
 test/*.test.js        npm test (규칙 단위 + API 통합)
 config.js             window.OPENRUN_SERVER = 배포한 서버 주소 (GitHub Pages에서 쓸 때)
@@ -29,10 +29,11 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 - 테스트: `npm test`
 
 ## 카탈로그
-- 1003개 품목, 12 카테고리 × 세부 카테고리(`CATS[k].s`), 브랜드 180여 개
+- 1162개 품목, 12 카테고리 × 세부 카테고리(`CATS[k].s`), 브랜드 180여 개
 - 한 줄 = 제품군: `[fid,cat,sub,브랜드,라인,그림,정가,'wait'|'raffle',인기도,수량,메모,추정여부,[배색...]]`
   - 배색: `[이름,모델번호,'색1 색2…',인기보정,리셀배율rs,정가덮어쓰기,그림덮어쓰기]` → id는 `fid+(번호)`. 모델번호에 `?`가 있으면 숨김
-  - 새 배색은 `more.js`에 같은 그림의 색 개수·형식대로 덧붙인다(기존 id 유지). `npm test`가 id 중복·SVG 깨짐을 잡는다
+  - 새 배색은 `more.js`, 새 제품군은 `extra.js` 맨 뒤에 덧붙인다(기존 id 유지). 같은 그림의 색 개수·형식을 따를 것
+  - 넣기 전에 기존 배색 전체와 다른 라인(같은 브랜드)에 같은 제품이 있는지 확인. `npm test`가 id·라인 안 이름 중복과 SVG 깨짐을 잡는다
 
 ## 핵심 규칙
 - 드롭: 품목마다 120분 주기, 해시로 정한 분에 오픈. 추첨 응모 5분(`RWIN`) → 1분 뒤 발표(`ANN`). 연습 = 5초 뒤 나만의 회차

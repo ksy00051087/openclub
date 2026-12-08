@@ -5,6 +5,7 @@ import wear from './data/wear.js';
 import tech from './data/tech.js';
 import life from './data/life.js';
 import more from './data/more.js';
+import extra from './data/extra.js';
 
 export const CATS={
  kicks:{n:'스니커즈',s:{jordan:'조던',dunk:'덩크·포스',run:'러닝',classic:'클래식·테라스',canvas:'캔버스·스케이트',boot:'부츠·샌들'}},
@@ -32,7 +33,7 @@ function vn(seed,x){const i=Math.floor(x),f=x-i,a=knot(seed,i-1),b=knot(seed,i),
 // ---------- 카탈로그 ----------
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const IT=[];
-for(const [fid,cat,sub,br,line,k,price,mode,pop,stock,note,est,cws] of [...kicks,...wear,...tech,...life]){
+for(const [fid,cat,sub,br,line,k,price,mode,pop,stock,note,est,cws] of [...kicks,...wear,...tech,...life,...extra]){
   [...cws,...(more[fid]||[])].forEach((c,j)=>{const [nm,model,col,pa=0,rs=0,pr=0,ak]=c,p=clamp(pop+pa,5,100);
     IT.push({i:IT.length,id:fid+(j+1),fid,br,line,n:(line+' '+nm).trim(),cat,sub,k:ak||k,c:col.split(' '),pop:p,
       stock:Math.max(rs>=3?3:5,Math.round(stock*(rs>=3?0.35:rs>=2?0.6:1))),price:pr||price,mode,note,rs,est,model:/\?/.test(model)?'':model.trim()})});

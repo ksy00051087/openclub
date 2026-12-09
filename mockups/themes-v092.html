@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>분위기 후보 6가지</title>
+<style>
+/* 실제 앱(index.html)을 띄우고 바탕·메인 드롭·머리 카드·강조색 변수만 바꿔 끼운 비교 화면 */
+:root{--bg:oklch(93% .004 60);--ink:oklch(18% .01 60);--mute:oklch(50% .01 60)}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 14px/1.5 "Pretendard Variable",Pretendard,system-ui,sans-serif}
+header{padding:28px 32px 8px}
+h1{margin:0;font-size:24px;letter-spacing:-.04em}
+header p{margin:4px 0 0;color:var(--mute)}
+.wrap{display:flex;flex-wrap:wrap;gap:28px;padding:20px 32px 40px}
+.col{flex:none;width:340px}
+.cap{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.cap b{font-size:18px;letter-spacing:-.03em}
+.cap .sw{width:46px;height:46px;border-radius:12px;flex:none;box-shadow:inset 0 0 0 1px oklch(0% 0 0/.08)}
+.cap small{display:block;color:var(--mute);font-size:12px}
+.ph{width:340px;height:720px;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 20px 50px -24px oklch(20% .02 60/.45),0 0 0 1px oklch(0% 0 0/.06)}
+.ph iframe{width:375px;height:794px;border:0;transform:scale(.9067);transform-origin:0 0}
+</style>
+</head>
+<body>
+<header><h1>분위기 후보 6가지</h1><p>실제 앱에 바탕 그라데이션 · 메인 드롭 · 머리 카드 색을 바꿔 넣었어요. 화면 안은 눌러볼 수 있어요</p></header>
+<div class="wrap" id="wrap"></div>
+<script>
+const T=[
+  {k:'1',n:'미스트 블루',d:'옅은 하늘 바탕 + 코발트→인디고 메인',theme:'light',v:{
+    'paper':'oklch(96% .01 250)','bg-grad':'linear-gradient(180deg,oklch(97.5% .012 235),oklch(91.5% .03 268))',
+    'red':'oklch(46% .17 262)','red-2':'oklch(38% .16 270)','red-hi':'oklch(64% .14 235)','hero-bg':'linear-gradient(150deg,oklch(48% .17 255),oklch(36% .17 285))',
+    'sig':'oklch(58% .2 25)','deep':'oklch(24% .04 265)','deep-bg':'linear-gradient(150deg,oklch(30% .07 260),oklch(20% .05 285))'}},
+  {k:'2',n:'선셋 피치',d:'크림→복숭아 바탕 + 오렌지→로즈 메인',theme:'light',v:{
+    'paper':'oklch(97% .012 60)','bg-grad':'linear-gradient(180deg,oklch(98% .014 80),oklch(92.5% .035 35))',
+    'red':'oklch(64% .16 45)','red-2':'oklch(50% .18 20)','red-hi':'oklch(82% .12 75)','hero-bg':'linear-gradient(150deg,oklch(70% .16 55),oklch(55% .19 12))',
+    'sig':'oklch(50% .2 350)','deep':'oklch(28% .04 30)','deep-bg':'linear-gradient(150deg,oklch(34% .07 35),oklch(23% .05 10))'}},
+  {k:'3',n:'민트 포레스트',d:'민트 바탕 + 숲 초록→청록 메인',theme:'light',v:{
+    'paper':'oklch(96.5% .012 170)','bg-grad':'linear-gradient(180deg,oklch(97.8% .014 160),oklch(92% .03 190))',
+    'red':'oklch(42% .085 168)','red-2':'oklch(34% .07 175)','red-hi':'oklch(66% .12 158)','hero-bg':'linear-gradient(150deg,oklch(46% .09 160),oklch(33% .07 205))',
+    'sig':'oklch(58% .2 28)','deep':'oklch(25% .03 180)','deep-bg':'linear-gradient(150deg,oklch(30% .05 168),oklch(20% .03 205))'}},
+  {k:'4',n:'라벤더 Y2K',d:'라벤더→핑크 바탕 + 마젠타→보라 메인',theme:'light',v:{
+    'paper':'oklch(96.5% .015 310)','bg-grad':'linear-gradient(180deg,oklch(97.5% .018 330),oklch(91.5% .045 285))',
+    'red':'oklch(56% .19 320)','red-2':'oklch(44% .18 295)','red-hi':'oklch(78% .12 345)','hero-bg':'linear-gradient(140deg,oklch(60% .19 330),oklch(47% .2 282))',
+    'sig':'oklch(57% .21 22)','deep':'oklch(26% .06 295)','deep-bg':'linear-gradient(150deg,oklch(32% .09 310),oklch(22% .07 275))'}},
+  {k:'5',n:'크림 에스프레소',d:'따뜻한 크림 바탕 + 에스프레소 갈색 메인',theme:'light',v:{
+    'paper':'oklch(96% .015 80)','bg-grad':'linear-gradient(180deg,oklch(97.8% .018 88),oklch(92% .032 65))',
+    'red':'oklch(36% .045 58)','red-2':'oklch(30% .04 55)','red-hi':'oklch(58% .07 72)','hero-bg':'linear-gradient(150deg,oklch(40% .05 62),oklch(24% .03 45))',
+    'sig':'oklch(55% .18 35)','deep':'oklch(28% .03 55)','deep-bg':'linear-gradient(150deg,oklch(34% .045 62),oklch(22% .03 45))'}},
+  {k:'6',n:'네온 다크',d:'어두운 남색 바탕 + 라임 메인 · 다크 전용',theme:'dark',v:{
+    'paper':'oklch(11% .015 265)','bg-grad':'linear-gradient(180deg,oklch(16% .025 270),oklch(8% .012 255))','card':'oklch(19% .015 265)','sunk':'oklch(24% .015 265)',
+    'red':'oklch(88% .19 128)','red-2':'oklch(30% .08 130)','red-hi':'oklch(97% .12 110)','on-red':'oklch(18% .03 135)','hero-bg':'linear-gradient(150deg,oklch(91% .19 122),oklch(80% .19 150))',
+    'sig':'oklch(66% .2 25)','deep':'oklch(22% .03 270)','deep-bg':'linear-gradient(150deg,oklch(27% .05 275),oklch(17% .03 255))'}},
+];
+const css=v=>':root{'+Object.entries(v).map(([k,x])=>`--${k}:${x}!important`).join(';')+'}';
+document.getElementById('wrap').innerHTML=T.map(t=>`<section class="col"><div class="cap"><span class="sw" style="background:${t.v['hero-bg']}"></span><div><b>${t.k}. ${t.n}</b><small>${t.d}</small></div></div>
+  <div class="ph" style="background:${t.v.paper}"><iframe src="../index.html" data-k="${t.k}" title="${t.n}"></iframe></div></section>`).join('');
+for(const f of document.querySelectorAll('iframe'))f.addEventListener('load',()=>{const t=T.find(x=>x.k===f.dataset.k),d=f.contentDocument;
+  const st=d.createElement('style');st.textContent=css(t.v);d.head.appendChild(st);d.documentElement.dataset.theme=t.theme;
+  for(const ms of [300,900,1800])setTimeout(()=>f.contentWindow.scrollTo(0,0),ms)});
+</script>
+</body>
+</html>

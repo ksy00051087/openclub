@@ -16,7 +16,7 @@ R.setRng(()=>randomInt(1e9)/1e9);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.9.0';
+const VERSION='0.9.1';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------

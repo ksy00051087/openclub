@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>강조색 후보 5가지</title>
+<style>
+/* 실제 앱(index.html)을 그대로 띄우고 강조색 변수만 바꿔 끼운 비교 화면 */
+:root{--bg:oklch(93% .004 60);--ink:oklch(18% .01 60);--mute:oklch(50% .01 60)}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 14px/1.5 "Pretendard Variable",Pretendard,system-ui,sans-serif}
+header{padding:28px 32px 8px}
+h1{margin:0;font-size:24px;letter-spacing:-.04em}
+header p{margin:4px 0 0;color:var(--mute)}
+.wrap{display:flex;flex-wrap:wrap;gap:28px;padding:20px 32px 40px}
+.col{flex:none;width:340px}
+.cap{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.cap b{font-size:18px;letter-spacing:-.03em}
+.cap .sw{display:flex;gap:3px}.cap .sw i{width:18px;height:18px;border-radius:5px}
+.cap small{display:block;color:var(--mute);font-size:12px}
+.ph{width:340px;height:720px;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 20px 50px -24px oklch(20% .02 60/.45),0 0 0 1px oklch(0% 0 0/.06)}
+.ph iframe{width:375px;height:794px;border:0;transform:scale(.9067);transform-origin:0 0}
+</style>
+</head>
+<body>
+<header><h1>강조색 후보 5가지</h1><p>실제 앱 화면에 색만 바꿔 넣었어요 · 메인 드롭 영역과 취소분(↻)에 쓰이는 색</p></header>
+<div class="wrap" id="wrap"></div>
+<script>
+const P=[
+  {k:'1',n:'코발트',d:'선명하지만 차가운 파랑 · 스니커즈 앱 느낌',v:{red:'oklch(47% .19 263)',red2:'oklch(40% .17 263)',hi:'oklch(58% .17 258)',sig:'oklch(52% .19 263)'}},
+  {k:'2',n:'딥 포레스트',d:'짙은 초록 · 차분하고 고급스러움',v:{red:'oklch(40% .085 165)',red2:'oklch(34% .075 165)',hi:'oklch(50% .095 160)',sig:'oklch(46% .1 165)'}},
+  {k:'3',n:'버건디',d:'와인빛 빨강 · 빨강 계열이지만 덜 쨍함',v:{red:'oklch(38% .12 15)',red2:'oklch(32% .1 15)',hi:'oklch(48% .14 22)',sig:'oklch(46% .15 18)'}},
+  {k:'4',n:'바이올렛',d:'보라 · 트렌디하고 한정판 느낌',v:{red:'oklch(46% .16 292)',red2:'oklch(40% .15 292)',hi:'oklch(57% .15 300)',sig:'oklch(52% .17 292)'}},
+  {k:'5',n:'차콜 + 빨간 점',d:'거의 검정 · 취소분만 빨강으로 포인트',v:{red:'oklch(24% .008 60)',red2:'oklch(20% .008 60)',hi:'oklch(36% .01 60)',sig:'oklch(57% .2 28)'}},
+];
+const css=v=>`:root{--red:${v.red}!important;--red-2:${v.red2}!important;--red-hi:${v.hi}!important;--sig:${v.sig}!important}`;
+document.getElementById('wrap').innerHTML=P.map(p=>`<section class="col"><div class="cap"><span class="sw"><i style="background:${p.v.red}"></i><i style="background:${p.v.hi}"></i><i style="background:${p.v.sig}"></i></span><div><b>${p.k}. ${p.n}</b><small>${p.d}</small></div></div>
+  <div class="ph"><iframe src="../index.html" data-k="${p.k}" title="${p.n}"></iframe></div></section>`).join('');
+for(const f of document.querySelectorAll('iframe'))f.addEventListener('load',()=>{const p=P.find(x=>x.k===f.dataset.k),d=f.contentDocument;
+  const st=d.createElement('style');st.textContent=css(p.v);d.head.appendChild(st);d.documentElement.dataset.theme='light';for(const ms of [300,900,1800])setTimeout(()=>f.contentWindow.scrollTo(0,0),ms)});
+</script>
+</body>
+</html>

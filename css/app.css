@@ -386,8 +386,6 @@ h2.sec button{font:700 11px var(--mono);color:var(--mute);white-space:nowrap;tex
 .bxhead h2{font-size:24px;margin:var(--s2) 0 4px;letter-spacing:-.035em}.bxhead p{margin:0;color:var(--mute);font-size:13px}
 .boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin-top:var(--s5)}
 .bx{display:flex;flex-direction:column;gap:6px;padding:var(--s4);border-radius:var(--r);background:var(--card)}
-.bx:nth-child(4){background:var(--ink);color:var(--hot-ink)}.bx:nth-child(4) small,.bx:nth-child(4) .pity{color:inherit;opacity:.65}
-.bx:nth-child(4) .btn{background:var(--hot-ink);color:var(--ink)}
 .bxt{display:flex;flex-direction:column;gap:2px}.bxt b{font-size:15px}.bxt .num{font-size:19px}
 .bx small{color:var(--mute);font-size:11.5px}
 .pity{font:500 10.5px var(--mono);color:var(--mute);margin:var(--s1) 0 var(--s2)}.pity .mb{margin-top:4px}

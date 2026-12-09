@@ -310,7 +310,7 @@ function renderMy(){
   let body='';
   if(myTab==='inv'){
     body=s.inv.length?`<div class="inv">${s.inv.slice().reverse().map(o=>{const it=BY[o.id],ex=expired(o,it,n),v=valOf(o,n),pl=v-o.paid;
-      return rowHTML(it,`<button class="btn sm ${ex?'ghost':''}" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button>`,
+      return rowHTML(it,sellBtn(o,ex,v,ex?'ghost':''),
         `<div class="meta">${o.x?'<span class="tag sp">✦ 스페셜</span> ':''}${o.sz!=='ONE'?o.sz+' · ':''}#${won(o.s)} · ${o.via} ${P(o.paid)}${it.cat==='food'&&!ex?` · 유통기한 <b data-cd="${o.t+FOODLIFE}">${mmss(o.t+FOODLIFE-n)}</b>`:''}</div><div class="pl ${pl>=0?'up':'dn'}" style="font-size:12px">${ex?'유통기한 만료':`${pl>=0?'+':''}${won(pl)}P (${pct(pl/o.paid)})`}</div>`)}).join('')}</div>`
       :`<div class="empty">보관함이 비었어요.</div>`;
   }else if(myTab==='raf'){
@@ -341,7 +341,7 @@ function renderMy(){
       <div>선착순 성공<b>${s.st.wins}/${s.st.drops}</b></div><div>추첨 당첨<b>${s.st.rwins}/${s.st.raffles}</b></div><div>최고 수익<b>${won(s.st.best)}</b></div><div>교환 성사<b>${s.st.trades||0}회</b></div><div class="achk" id="achBtn">업적<b>${Object.keys(s.ach||{}).length}/${ACH.length} ›</b></div><div>최고 반응<b>${s.st.react?(s.st.react/1000).toFixed(2)+'초':'-'}</b></div><div>연속 출석<b>${s.st.streak||0}일</b></div><div>패스트패스<b>${s.fp||0}장</b></div><div>스페셜<b>${s.st.specials||0}개</b></div><div>컬렉션<b>${Object.keys(s.col||{}).length}개</b></div></div>
     <div class="seg" style="margin-top:14px">${[['inv','보관함'],['raf','응모'+(wait?` ${wait}`:'')],['trade','교환'+(tin?` ${tin}`:'')],['dex','컬렉션'],['set','설정']].map(([k,v])=>`<button data-my="${k}" aria-selected="${myTab===k}">${v}</button>`).join('')}</div>${body}`);
 }
-const sellArm={};
+const sellBtn=(o,ex,v,cls)=>`<button class="btn sm ${cls}" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button>`;
 $('v-my').addEventListener('click',async e=>{
   const m=e.target.closest('[data-my]');if(m){myTab=m.dataset.my;lim=48;renderMy();return}
   const th=e.target.closest('[data-theme]');if(th){setTheme(th.dataset.theme);renderMy();return}
@@ -354,9 +354,15 @@ $('v-my').addEventListener('click',async e=>{
   if(e.target.closest('#srvBtn'))serverBox();
   if(e.target.closest('#outBtn'))confirmBox('로그아웃할까요?','같은 기기에서 다시 들어오면 새 계정이 만들어져요.','로그아웃',()=>{E.logout();location.reload()});
 },true);
-async function sellFlow(u,btn){
-  if(sellArm[u]&&now()-sellArm[u]<3000){delete sellArm[u];const r=await act('sell',{u});if(r){toast(r.price?`${BY[r.item.id].n} ${P(r.price)}에 판매했어요`:'버렸어요');renderView(true);if(D)drawDetail(true)}return}
-  sellArm[u]=now();btn.textContent='한 번 더 누르면 판매';btn.classList.add('hot');setTimeout(()=>{if(sellArm[u]){delete sellArm[u];renderView(true);if(D)drawDetail(true)}},3000);
+async function sellFlow(u){
+  const o=S().inv.find(x=>x.u===u);if(!o){toast('이미 판매했거나 없는 물건이에요');return}
+  const it=BY[o.id],n=now(),ex=expired(o,it,n),v=valOf(o,n),pl=v-o.paid;
+  modal(`<div class="bc">${art(it,o.x?'spx':'')}<div><div class="br">${esc(it.br)}</div><b>${esc(it.n)}</b><div class="muted">${o.x?'✦ 스페셜 · ':''}${o.sz!=='ONE'?o.sz+' · ':''}#${won(o.s)} · ${esc(o.via)}</div></div></div>
+    <dl class="bcl"><div><dt>판매 금액</dt><dd class="num">${P(v)}</dd></div><div><dt>산 가격</dt><dd class="num">${P(o.paid)}</dd></div>
+    <div><dt>손익</dt><dd class="num ${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}P${o.paid?` (${pct(pl/o.paid)})`:''}</dd></div><div><dt>판매 후 포인트</dt><dd class="num">${P(S().coins+v)}</dd></div></dl>
+    <div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="slOk">${ex?'버리기':'판매하기'}</button></div>`,
+    m=>{m.querySelector('#slOk').onclick=async()=>{const b=m.querySelector('#slOk');b.disabled=true;const r=await act('sell',{u});
+      if(r){closeModal();toast(r.price?`${BY[r.item.id].n} ${P(r.price)}에 판매했어요`:'버렸어요');renderView(true);if(D){D.h={};drawDetail(true)}}else b.disabled=false}});
 }
 
 // ---------- 컬렉션 ----------
@@ -463,9 +469,12 @@ function drawDetail(all){
   const t=openAt(it,n,s.prac[it.id]),live=isLive(it,t,n),raf=it.mode==='raffle',L=sizes(it);
   if(all||D.b!==b){D.b=b;
     const sz=D.sz,a=ask(it,n,sz||undefined),bd=bid(it,n,sz||undefined);
+    // 가진 게 있으면 바로 판매: 고른 사이즈 우선, 그다음 가장 비싼 것
+    const M=s.inv.filter(o=>o.id===it.id),mine=M.length,own=M.sort((x,y)=>((y.sz===sz)-(x.sz===sz))||valOf(y,n)-valOf(x,n))[0];
     put('dPrice',`<div class="price2"><div>즉시 구매가${sz&&sz!=='ONE'?` · ${sz}`:''}<b class="num">${P(a)}</b></div><div>즉시 판매가${sz&&sz!=='ONE'?` · ${sz}`:''}<b class="num">${P(bd)}</b></div></div>
       ${L.length>1?`<div class="sizes" role="group" aria-label="사이즈">${L.map(z=>{const [d,st]=sizeShare(it,z);return `<button data-sz="${z}" aria-pressed="${sz===z}" class="${d/st>1.12?'hot':''}">${z}<small>${won(ask(it,n,z)/1000)}천</small></button>`}).join('')}</div>`:''}
       <div class="acts">${kindOf(it)==='low'?`<button class="btn ghost" data-retail="${it.id}">정가 ${P(it.price)}</button>`:''}<button class="btn" data-buy="${it.id}">${sz?`리셀 구매 ${P(a)}`:'사이즈 고르고 구매'}</button></div>
+      ${own?`<div class="acts"><button class="btn hot" data-sell="${own.u}">내 ${own.sz!=='ONE'?own.sz+' ':''}판매 ${P(valOf(own,n))}${mine>1?` · 보유 ${mine}개`:''}</button></div>`:''}
       <p class="note">발매가 ${P(it.price)}${it.est?'(추정)':''} · 프리미엄 <b class="pl ${a>=it.price?'up':'dn'}">${pct(a/it.price-1)}</b>${it.cat==='food'?' · 3시간 뒤 가치 0':''}</p>`);
     const H=history(it,D.rng,60,n);put('dChart',chartHTML(it,H,D.rng,n));
     const tr=trades(it,n,8);put('dTrade',`<h3>최근 거래 <small>체결가</small></h3><table class="tr"><tr><th>사이즈</th><th>시간</th><th>거래가</th></tr>${tr.map(x=>`<tr><td>${x.sz}</td><td>${ago(x.t)}</td><td class="num">${P(x.p)}</td></tr>`).join('')}</table>`);
@@ -483,7 +492,7 @@ function drawDetail(all){
     <div class="stats"><div>한정 수량<b>${won(it.stock)}개</b></div>${raf?`<div>예상 응모<b>${won(applicants(it,t))}명</b></div><div>당첨 확률${D.sz?'':'(대략)'}<b>${(odds*100).toFixed(1)}%</b></div>`:k==='low'?`<div>리셀 시세<b>${won(mkt(it,n))}</b></div>`:midNow!=null?`<div>남은 재고(추정)<b>${won(midNow)}개</b></div><div>예상 대기<b>${won(Math.round(crowd(it,t)/2))}명</b></div>`:`<div>예상 대기<b>${won(crowd(it,t))}명</b></div><div>경쟁률<b>${won(Math.max(1,Math.round(crowd(it,t)/it.stock)))}:1</b></div>`}<div>발매가<b>${won(it.price)}</b></div></div>
     <div class="acts">${entry?`<button class="btn" disabled>응모 완료 · 발표 ${hm(entry.ann)}</button>`:ctaHTML(it,n).replace(/btn sm/g,'btn')}</div>`);
   const mine=s.inv.filter(o=>o.id===it.id);
-  put('dMine',mine.length?`<h3>내 보관함 <small>${mine.length}개</small></h3><div class="minel">${mine.map(o=>{const ex=expired(o,it,n),v=valOf(o,n),pl=v-o.paid;return `<div class="mrow"><span>${o.x?'<span class="tag sp">✦ 스페셜</span> ':''}${o.sz!=='ONE'?`<b>${o.sz}</b> · `:''}#${won(o.s)} · ${o.via} ${P(o.paid)} <span class="pl ${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}</span></span><button class="btn sm ghost" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button></div>`}).join('')}</div>`
+  put('dMine',mine.length?`<h3>내 보관함 <small>${mine.length}개</small></h3><div class="minel">${mine.map(o=>{const ex=expired(o,it,n),v=valOf(o,n),pl=v-o.paid;return `<div class="mrow"><span>${o.x?'<span class="tag sp">✦ 스페셜</span> ':''}${o.sz!=='ONE'?`<b>${o.sz}</b> · `:''}#${won(o.s)} · ${o.via} ${P(o.paid)} <span class="pl ${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}</span></span>${sellBtn(o,ex,v,'ghost')}</div>`}).join('')}</div>`
     :`<h3>내 보관함 <small>${s.dex[it.id]?'도감 등록됨':'아직 도감에 없어요'}</small></h3><p class="note" style="margin:0">갖고 있지 않아요.</p>`);
   if(FAM[it.fid])put('dCol',colHTML(it.fid,it.id));
 }

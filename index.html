@@ -29,6 +29,7 @@
   <span id="net" class="net" hidden></span>
   <button id="bell" class="icb" aria-label="알림"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" hidden></i></button>
   <button id="wallet" class="wal" data-go="my" aria-label="내 지갑"><span class="num" id="coins">0P</span><small id="worth">총자산 0P</small></button>
+  <button id="mini" class="mini" tabindex="-1" aria-hidden="true"></button>
 </header>
 <div id="ticker" class="ticker" aria-live="off"></div>
 <main id="main">
@@ -57,6 +58,7 @@
   <div class="frow"><input id="srch" type="search" placeholder="브랜드 · 제품명 · 모델번호" aria-label="검색"><button id="brandBtn" class="fbtn" aria-haspopup="dialog">브랜드</button></div>
 </div>
 <nav id="tabs" class="tabs" role="tablist">
+  <i class="pill" aria-hidden="true"></i>
   <button role="tab" data-t="home" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>홈</button>
   <button role="tab" data-t="drops" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 5v12" stroke-dasharray="2 2"/></svg>발매</button>
   <button role="tab" data-t="shop" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>리셀</button>

@@ -25,12 +25,12 @@ test('선착순 등급: hot/mid/low가 모두 있고 low는 줄 없이 정가', 
   assert.throws(()=>R.retail(S,it.id,sz,now+1000),/이미/); // 회차당 1개
 });
 
-test('이로치 한정판: 회차마다 약 1/200, 같은 회차에 따로 붙고 산 것만 이로치', ()=>{
+test('이로치 한정판: 회차마다 약 1/2000, 같은 회차에 따로 붙고 산 것만 이로치', ()=>{
   const L=IT.filter(i=>kindOf(i)==='hot'||kindOf(i)==='mid');let n=0,hit=0;
-  for(const it of L)for(let k=0;k<60;k++){n++;if(spRound(it,openAt(it,Date.now()+k*CY)))hit++}
-  assert.ok(hit/n>1/300&&hit/n<1/120,`비율 1/${Math.round(n/hit)}`);
+  for(const it of L)for(let k=0;k<400;k++){n++;if(spRound(it,openAt(it,Date.now()+k*CY)))hit++}
+  assert.ok(hit/n>1/3000&&hit/n<1/1300,`비율 1/${Math.round(n/hit)}`);
   assert.ok(!IT.some(i=>(kindOf(i)==='low'||i.mode!=='wait')&&spRound(i,openAt(i))),'상시 판매·추첨은 제외');
-  let got=null;for(const it of IT.filter(i=>kindOf(i)==='hot')){for(let k=2;k<400&&!got;k++){const t=openAt(it,Date.now()-k*CY);if(spRound(it,t))got={it,t}}if(got)break}
+  let got=null;for(const it of IT.filter(i=>kindOf(i)==='hot')){for(let k=2;k<4000&&!got;k++){const t=openAt(it,Date.now()-k*CY);if(spRound(it,t))got={it,t}}if(got)break}
   assert.ok(got,'이로치 회차 찾기');const {it,t}=got,sz=sizes(it)[0];
   // 아주 빨리 누르면 이로치 줄에서 산다 → 그 물건만 이로치
   const A=rich('이로치A');R.setRng(()=>0.99);

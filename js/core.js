@@ -230,10 +230,10 @@ export const GRADES=[{id:'common',n:'커먼',p:0.50,lo:0.5,hi:0.8},{id:'rare',n:
 export const PITY=20;    // 같은 상자를 20번 열 동안 에픽 이상이 없으면 다음은 에픽 이상 확정
 export const SPX=4;      // 이로치 시세 배율
 export const SP_DROP=1/300,SP_BOX=1/150;
-// 이로치 한정판: 줄 서는 선착순(hot·mid) 회차마다 1/200 확률(물건이 우연히 이로치로 나오는 1/300보다 조금 높게)로
+// 이로치 한정판: 줄 서는 선착순(hot·mid) 회차마다 1/2000 확률로 (사기 전에 보이니 물건이 우연히 이로치가 되는 1/300보다 훨씬 드물게)
 // 회차는 그대로 두고, 같은 제품의 '✦ 이로치' 판매가 따로 붙는다. 수량은 사이즈마다 일반 재고의 5%(최소 1개), 오픈 1분 동안만 줄을 선다.
-// 선착순 회차가 시간당 약 440번이라 평균 시간당 2번쯤. 회차 시각 해시로 정해 서버·화면이 같다 (연습 회차 제외)
-export const SP_ROUND=1/200,IR_WIN=60e3;
+// 선착순 회차가 시간당 약 440번이라 평균 4~5시간에 1번(하루 5번쯤). 회차 시각 해시로 정해 서버·화면이 같다 (연습 회차 제외)
+export const SP_ROUND=1/2000,IR_WIN=60e3;
 export const spRound=(it,t)=>it.mode==='wait'&&kindOf(it)!=='low'&&hs(it.id+'✦'+t)<SP_ROUND;
 export const irStock=(it,sz)=>Math.max(1,Math.round(stockOf(it,sz)*0.05));
 export const irKey=(it,t)=>dropKey(it,t)+'✦';

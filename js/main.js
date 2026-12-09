@@ -71,12 +71,14 @@ const PH=(it,n)=>phaseOf(it,n,S().prac[it.id]);
 const SPTAG='<span class="tag sp">✦ 이로치</span>';
 const irT=(it,n)=>{if(it.mode!=='wait'||kindOf(it)==='low')return null;const t=PH(it,n).t;return S().prac[it.id]!==t&&n<t+IR_WIN&&spRound(it,t)?t:null};
 function irList(n){const L=[];for(const it of IT){const t=irT(it,n);if(t!=null)L.push({it,t})}return L.sort((a,b)=>(a.t<=n?0:1)-(b.t<=n?0:1)||a.t-b.t)}
-function irCard(it,t,n){const live=n>=t,got=!!S().got?.[irKey(it,t)],q=sizes(it).reduce((a,z)=>a+irStock(it,z),0);
+function irCard(it,t,n){const live=n>=t,q=sizes(it).reduce((a,z)=>a+irStock(it,z),0);
   return `<article class="card sp${live?' live':''}" data-id="${it.id}">${heart(it.id)}<div class="tags">${SPTAG}${live?'<span class="tag live">LIVE</span>':''}</div>
     ${art(it,'spx')}<div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>
     <div class="pr num">${P(it.price)}<small>발매가</small></div>
     <div class="sub">${live?`<span data-cd="${t+IR_WIN}">${mmss(t+IR_WIN-n)}</span> · `:`${hm(t)} · `}한정 ${q}개 · 시세 ${SPX}배</div>
-    <div class="cta">${got?'<button class="btn sm" disabled>구매 완료</button>':live?`<button class="btn sm hot" data-room="${it.id}" data-ir="1">입장하기</button>`:t-n<180000?`<button class="btn sm" data-room="${it.id}" data-ir="1">대기실 입장</button>`:`<button class="btn sm ghost" disabled>${hm(t)} 오픈</button>`}</div></article>`}
+    <div class="cta">${irCta(it,t,n)}</div></article>`}
+function irCta(it,t,n){if(t==null)return '<button class="btn sm ghost" disabled>판매 종료</button>';if(S().got?.[irKey(it,t)])return '<button class="btn sm" disabled>구매 완료</button>';
+  return n>=t?`<button class="btn sm hot" data-room="${it.id}" data-ir="1">입장하기</button>`:t-n<180000?`<button class="btn sm" data-room="${it.id}" data-ir="1">대기실 입장</button>`:`<button class="btn sm ghost" disabled>${hm(t)} 오픈</button>`}
 const irGrp=(n,L=irList(n))=>L.length?`<div class="tgrp sp">✦ 이로치 <small>${L.length}개</small></div><div class="grid">${L.map(x=>irCard(x.it,x.t,n)).join('')}</div>`:'';
 const gotIt=(it,t)=>!!S().got?.[dropKey(it,t)];
 const KTAG={hot:'',mid:'<span class="tag soft">여유</span>',low:'<span class="tag soft">상시 판매</span>'};
@@ -96,6 +98,11 @@ function ctaHTML(it,n){
   if(t-n<180000)return `<button class="btn sm" data-room="${it.id}">대기실 입장</button>`;
   return `<button class="btn sm ghost" data-room="${it.id}" disabled>${hm(t)} 오픈</button><button class="btn sm ghost" data-prac="${it.id}" title="5초 뒤 열리는 연습 드롭">연습</button>`;
 }
+// 홈 티켓: 취소분(빨강)·진행 중 선착순
+function tkCard(it,n){const p=PH(it,n),rsp=p.ph==='restock'||p.ph==='pre',end=rsp?(p.ph==='pre'?p.w.at:p.w.end):p.t+winLen(it);
+  return `<article class="tk${rsp?' rs':''}" data-id="${it.id}"><span class="tag ${rsp?'rs':'live'}">${rsp?(p.ph==='pre'?'↻ 취소분 곧':'↻ 취소분'):'LIVE'}</span>${heart(it.id)}${art(it)}
+    <div class="br">${esc(it.br)}</div><div class="n">${esc(it.n)}</div><div class="cut"></div>
+    <div class="ft"><div><small>${rsp&&p.ph==='pre'?'풀리기까지':'마감까지'} <span class="num" data-cd="${end}">${mmss(end-n)}</span></small><span class="num">${P(it.price)}</span></div>${ctaHTML(it,n)}</div></article>`}
 // 카드 아래 한 줄 상태
 function phaseLine(it,n){
   const p=PH(it,n),raf=it.mode==='raffle',k=kindOf(it);
@@ -130,10 +137,17 @@ let cur='home',lim=48;
 function go(t,back){
   if(t!==cur){if(!back){TABS_BACK.push(cur);if(TABS_BACK.length>20)TABS_BACK.shift()}cur=t;lim=48;scrollTo({top:0})}
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.t===t);
+  $('tabs').style.setProperty('--ti',[...document.querySelectorAll('#tabs button')].findIndex(b=>b.dataset.t===t));document.body.dataset.v=t;
   for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+t;
   const slot=document.querySelector(`#v-${t} .fslot`);if(slot)slot.appendChild($('filters'));$('filters').hidden=!slot;
-  renderView(true);arm();
+  renderView(true);arm();heroState();
 }
+// 홈 맨 위에서는 헤더가 메인 드롭과 같은 빨강, 내려가면 메인이 헤더 밑 띠로 접힌다
+function heroState(){const h=cur==='home'&&document.querySelector('#v-home .hero2'),hd=$('wallet').closest('.hd');
+  const top=!!h&&h.getBoundingClientRect().bottom>hd.offsetHeight+60;document.body.classList.toggle('red',top);
+  const mi=!!h&&!top&&h.getBoundingClientRect().bottom<hd.offsetHeight;$('mini').classList.toggle('on',mi);$('mini').setAttribute('aria-hidden',!mi);$('mini').tabIndex=mi?0:-1}
+addEventListener('scroll',heroState,{passive:true});
+$('mini').onclick=()=>openDetail($('mini').dataset.id);
 $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)go(b.dataset.t)};
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!e.target.closest('.mbox'))go(g.dataset.go);if(e.target.closest('[data-fav]')){F.mode='fav';go('drops')}});
 function renderView(force){
@@ -177,9 +191,6 @@ function rollTicker(){const L=E.feedItems;if(!L.length){$('ticker').innerHTML=`<
 // ---------- 홈 ----------
 const DOW='일월화수목금토';
 const dayLabel=t=>{const d=new Date(t);return `${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} ${DOW[d.getDay()]}`};
-// 영수증 막대 그래프: 24시간 시세, 최고점에 알약 표시
-function barsHTML(it,n){const v=history(it,864e5,40,n),mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1;
-  return `<div class="bars" aria-label="24시간 시세">${v.map(x=>`<i style="height:${(22+(x-mn)/r*78).toFixed(1)}%"></i>`).join('')}<span class="pk">최고 ${won(mx)}</span></div>`}
 function flashHTML(n,lim=4){
   const L=flashes(n);if(!L.length)return '';
   return `<h2 class="sec">급매</h2><div class="flash">${L.slice(0,lim).map(f=>{const it=BY[f.id],gone=n>=f.soldAt,mine=S().fl?.[f.key];
@@ -188,9 +199,7 @@ function flashHTML(n,lim=4){
       <div class="sub">${f.sz!=='ONE'?f.sz+' · ':''}${gone?'판매 완료':mine?'내가 샀어요':`<span data-cd="${f.end}">${mmss(f.end-n)}</span> 남음`}</div></div>
       ${gone||mine?'':`<button class="btn sm hot" data-flash="${f.key}">사기</button>`}</div>`}).join('')}</div>`;
 }
-let printed=false; // 영수증 인쇄 애니메이션은 처음 한 번만
 function renderHome(){
-  if(!printed&&!renderHome.h)renderHome.h=setTimeout(()=>{printed=true},1400);
   const n=now(),all=IT.map(it=>({it,p:PH(it,n)})).map(x=>({...x,t:x.p.t}));
   const live=all.filter(x=>x.p.ph==='live').sort((a,b)=>b.it.pop-a.it.pop);
   const rs=all.filter(x=>x.p.ph==='restock'||x.p.ph==='pre').sort((a,b)=>(a.p.ph==='restock'?0:1)-(b.p.ph==='restock'?0:1)||b.it.pop-a.it.pop);
@@ -200,26 +209,29 @@ function renderHome(){
   const M=nextMain(n),h=M.it,hl=n>=M.t,mGot=gotIt(h,M.t),mPrac=S().prac[h.id]&&n<S().prac[h.id]+winLen(h);
   const movers=IT.map(it=>({it,c:change(it,864e5,n)})).sort((a,b)=>b.c-a.c).slice(0,5);
   const rafs=live.filter(x=>x.it.mode==='raffle').sort((a,b)=>(a.it.price>free)-(b.it.price>free)).slice(0,12),fc=live.filter(x=>x.it.mode==='wait').slice(0,12);
+  const tw=h.n.split(' '),tl0=[];let tc='';for(const w of tw){if((tc+' '+w).trim().length>8&&tc){tl0.push(tc);tc=w}else tc=(tc+' '+w).trim()}if(tc)tl0.push(tc);
+  const tl=tl0.length>3?[...tl0.slice(0,2),tl0.slice(2).join(' ')]:tl0,tlong=Math.max(...tl.map(l=>l.length)),tfit=tl.length>3||tlong>12?'s3':tlong>9?'s2':'';
+  const hprog=hl?Math.min(1,(n-M.t)/WIN):Math.max(0,1-(M.t-n)/3600e3);
+  const rail=[...rs.slice(0,4),...fc.filter(x=>x.it.id!==h.id)].slice(0,8);
   const reps=Object.keys(CATS).map(k=>IT.filter(i=>i.cat===k).sort((a,b)=>b.pop-a.pop)[0]);
   morph($('v-home'),`
-    <div class="slot" aria-hidden="true"></div>
-    <div class="hero main${printed?'':' p'}" data-id="${h.id}">
-      <div class="rh"><span class="k">메인 드롭</span><span class="lbl">${dayLabel(M.t)}</span></div>
-      <div class="rt"><h3>${esc(h.n)}</h3><span class="r">${hm(M.t)}</span><small>${esc(h.br)}</small><small class="r">선착순 · 1분</small></div>
-      <div class="rbody">${art(h)}${barsHTML(h,n)}</div>
-      <div class="rstats"><div><span class="lbl">발매가</span><b>${won(h.price)}</b></div><div><span class="lbl">리셀 시세</span><b>${won(mkt(h,n))}</b></div><div><span class="lbl">프리미엄</span><b class="${mkt(h,n)>=h.price?'up':'dn'}">${pct(mkt(h,n)/h.price-1)}</b></div>
-        <div><span class="lbl">한정 수량</span><b>${won(h.stock)}</b></div><div><span class="lbl">예상 대기</span><b>${won(crowd(h,M.t))}</b></div><div><span class="lbl">경쟁률</span><b>${won(Math.max(1,Math.round(crowd(h,M.t)/h.stock)))}:1</b></div></div>
-      <div class="rfoot"><div class="t num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div><div class="s">${hl?'입장 마감까지':'오픈까지'}</div>
-      ${mGot?'<button class="btn" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="btn hot" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="btn ghost" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 오픈 알림 받기'}</button>`}</div></div>
+    <section class="hero2${hl?' on':''}" data-id="${h.id}">
+      <span class="kick"><i></i>${hl?'메인 드롭 진행 중':'메인 드롭 · '+dayLabel(M.t)+' '+hm(M.t)}</span>
+      <h1 class="ttl ${tfit}">${tl.map(l=>`<span class="ln"><span>${esc(l)}</span></span>`).join('')}</h1>
+      <p class="hsub">${esc(h.br)} · 선착순 1분 · 한정 ${won(h.stock)}개</p>
+      <div class="pic">${art(h)}</div>
+      <div class="hst"><div><small>발매가</small><b class="num">${won(h.price)}</b></div><div><small>시세</small><b class="num">${won(mkt(h,n))}</b></div><div><small>경쟁률</small><b class="num">${won(Math.max(1,Math.round(crowd(h,M.t)/h.stock)))}:1</b></div></div>
+      <div class="cd"><div><small>${hl?'입장 마감까지':'오픈까지'}</small><div class="clock num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div></div>
+      ${mGot?'<button class="bell" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="bell" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="bell${S().watch?.[h.id]?' on':''}" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 알림 받기'}</button>`}</div>
+      <div class="prog"><i style="transform:scaleX(${hprog.toFixed(3)})"></i></div>
+    </section>
+    ${rail.length?`<div class="rail">${rail.map(x=>tkCard(x.it,n)).join('')}</div>`:'<div class="railgap"></div>'}
     ${flashHTML(n)}
     ${spH.length?`<h2 class="sec sp">✦ 이로치</h2><div class="hs">${spH.map(x=>irCard(x.it,x.t,n)).join('')}</div>`:''}
-    ${rs.length?`<h2 class="sec rs">↻ 취소분</h2><div class="hs">${rs.slice(0,10).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:''}
     ${missionHTML()}
     <button class="boxcta" data-go="box"><span><b>랜덤 박스</b><small>5만P부터</small></span><span class="go">열어보기 ›</span></button>
     ${(()=>{const w=Object.keys(S().watch||{}).map(id=>BY[id]).filter(Boolean).map(it=>({it,p:PH(it,n)})).sort((a,b)=>a.p.t-b.p.t).slice(0,4);
       return w.length?`<h2 class="sec">관심 상품 <button data-fav>전체 보기</button></h2><div class="rows">${w.map(x=>rowHTML(x.it,x.p.ph==='always'?'<span class="tag soft">상시 판매</span>':x.p.ph==='live'?`<span class="tag live">지금 ${x.it.mode==='raffle'?'응모':'오픈'}</span>`:x.p.ph==='restock'||x.p.ph==='pre'?'<span class="tag rs">↻ 취소분</span>':x.p.ph==='rwait'?'<span class="tag soft">취소분 대기</span>':`<span class="num" data-cd="${x.p.t}">${mmss(x.p.t-n)}</span><span class="tag soft">${hm(x.p.t)} ${x.it.mode==='raffle'?'응모':'오픈'}</span>`)).join('')}</div>`:''})()}
-    <h2 class="sec">지금 열린 선착순</h2>
-    ${fc.length?`<div class="hs">${fc.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:`<div class="empty">지금 열린 선착순이 없어요.</div>`}
     <h2 class="sec">응모 진행 중</h2>
     ${rafs.length?`<div class="hs">${rafs.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:`<div class="empty">진행 중인 응모가 없어요.</div>`}
     <h2 class="sec">곧 오픈 <button data-go="drops">전체 보기</button></h2>
@@ -228,6 +240,7 @@ function renderHome(){
     <div class="rows">${movers.map((x,i)=>`<div class="row rank" data-id="${x.it.id}"><span class="rk">${i+1}</span>${art(x.it)}<div><div class="br">${esc(x.it.br)}</div><div class="nm">${esc(x.it.n)}</div></div><div class="r"><span class="num">${P(mkt(x.it,n))}</span><span class="pl up">▲ ${(x.c*100).toFixed(1)}%</span></div></div>`).join('')}</div>
     <h2 class="sec">카테고리</h2>
     <div class="cats">${reps.map(it=>`<button data-cat="${it.cat}">${art(it)}${CATS[it.cat].n}</button>`).join('')}</div>`);
+  morph($('mini'),`${art(h)}<span><small>${hl?'메인 드롭 진행 중':hm(M.t)+' 메인 드롭'}</small><b>${esc(h.n)}</b></span><span class="num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</span>`);$('mini').dataset.id=h.id;
   $('v-home').querySelector('.cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;e.stopPropagation();F.cat=b.dataset.cat;F.sub='all';F.brand='all';drawFilters();go('drops')};
 }
 
@@ -259,7 +272,7 @@ function renderDrops(force){
   morph($('dropList'),html);
 }
 $('modeSeg').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;F.mode=b.dataset.m;lim=48;renderDrops(true)};
-function updateCTAs(root){const n=now();for(const c of root.querySelectorAll('.card[data-id]')){const it=BY[c.dataset.id],cta=c.querySelector('.cta');if(!cta)continue;const h=ctaHTML(it,n);if(cta.dataset.h!==h){cta.innerHTML=h;cta.dataset.h=h}}}
+function updateCTAs(root){const n=now();for(const c of root.querySelectorAll('.card[data-id]')){const it=BY[c.dataset.id],cta=c.querySelector('.cta');if(!cta)continue;const h=c.classList.contains('sp')?irCta(it,irT(it,n),n):ctaHTML(it,n);if(cta.dataset.h!==h){cta.innerHTML=h;cta.dataset.h=h}}}
 
 // ---------- 리셀 샵 ----------
 const SORTS=[['pop','인기순'],['prem','프리미엄 높은순'],['up','급상승'],['down','급하락'],['low','가격 낮은순'],['high','가격 높은순'],['new','발매가 높은순']];
@@ -311,10 +324,11 @@ async function renderRank(){
   const L=rankCache.slice().sort((a,b)=>(b[key]||0)-(a[key]||0)),me=L.findIndex(r=>r.me);
   const sgn=v=>`${v>=0?'+':''}${won(v)}P`;
   morph(V,`<div class="seg" style="margin-top:4px">${[['season','이번 시즌'],['worth','총자산']].map(([k,v])=>`<button data-rm="${k}" aria-selected="${rankMode===k}">${v}</button>`).join('')}</div>
-    ${sea?`<div class="season"><div><b>시즌 ${seasonLabel(sid)}</b></div><div class="num" style="text-align:right"><small>종료까지</small><br><span data-cd="${seasonEnd(sid)}">${mmss(seasonEnd(sid)-n)}</span></div></div>`
-      :`<h2 class="sec" style="margin-top:4px">총자산 랭킹</h2>`}
-    ${me>=0?`<div class="box myrank"><span>내 순위 <b class="num">${me+1}위</b> / ${L.length}명</span><span class="num">${sea?sgn(L[me].season||0):P(L[me].worth)}</span><button class="btn sm ghost" data-rshare="${me+1}|${L.length}|${sea?1:0}">공유</button></div>`:''}
-    <div class="rows">${L.slice(0,100).map((r,i)=>{const t=tierOf(r.worth),v=sea?(r.season||0):r.worth;return `<div class="row rank" ${r.me?'':`data-pl="${esc(r.nick)}"`} style="grid-template-columns:30px minmax(0,1fr) auto;${r.me?'border-color:var(--hot)':''}"><span class="rk">${i<3&&sea?['🥇','🥈','🥉'][i]:i+1}</span><div><div class="nm">${esc(r.nick)}${r.me?' <span class="tag live" style="font-size:10px">나</span>':''}</div><div class="br" style="color:${t[2]}">${t[1]}${sea?` · 총자산 ${P(r.worth)}`:''}</div></div><div class="r"><span class="num ${sea?(v>=0?'up':'dn'):''}">${sea?sgn(v):P(v)}</span>${r.me?'':'<span class="muted">교환 제안 ›</span>'}</div></div>`}).join('')}</div>
+    <div class="dhead"><span class="lbl">${sea?'SEASON '+esc(seasonLabel(sid)):'TOTAL WORTH'}</span><h2>${sea?'이번 시즌':'총자산 랭킹'}</h2>
+      ${me>=0?`<div class="dstat"><div><small>내 순위</small><b class="num">${me+1}<em>/${L.length}</em></b></div><div><small>${sea?'시즌 점수':'총자산'}</small><b class="num">${sea?sgn(L[me].season||0):P(L[me].worth)}</b></div>${sea?`<div><small>종료까지</small><b class="num" data-cd="${seasonEnd(sid)}">${mmss(seasonEnd(sid)-n)}</b></div>`:''}</div>`:''}
+      ${me>=0?`<button class="btn sm dk" data-rshare="${me+1}|${L.length}|${sea?1:0}">순위 공유</button>`:''}</div>
+    ${L.length>=3?`<div class="podium">${[1,0,2].map(i=>{const r=L[i],v=sea?(r.season||0):r.worth;return `<div class="pd p${i+1}${r.me?' me':''}" ${r.me?'':`data-pl="${esc(r.nick)}"`}><span class="pr num">${i+1}</span><b>${esc(r.nick)}</b><span class="num ${sea?(v>=0?'up':'dn'):''}">${sea?sgn(v):P(v)}</span><i></i></div>`}).join('')}</div>`:''}
+    <div class="rows">${L.slice(L.length>=3?3:0,100).map((r,i0)=>{const i=i0+(L.length>=3?3:0);const t=tierOf(r.worth),v=sea?(r.season||0):r.worth;return `<div class="row rank${r.me?' me':''}" ${r.me?'':`data-pl="${esc(r.nick)}"`} style="grid-template-columns:30px minmax(0,1fr) auto"><span class="rk">${i+1}</span><div><div class="nm">${esc(r.nick)}${r.me?' <span class="tag live" style="font-size:10px">나</span>':''}</div><div class="br" style="color:${t[2]}">${t[1]}${sea?` · 총자산 ${P(r.worth)}`:''}</div></div><div class="r"><span class="num ${sea?(v>=0?'up':'dn'):''}">${sea?sgn(v):P(v)}</span>${r.me?'':'<span class="muted">교환 제안 ›</span>'}</div></div>`}).join('')}</div>
     ${sea&&hallCache&&hallCache.length?`<h2 class="sec">명예의 전당</h2><div class="hall">${hallCache.slice(0,6).map(h=>`<div class="box"><b>${esc(h.label)}</b>${h.top.length?h.top.map((x,k)=>`<div class="hrow ${x.me||x.nick===S().nick?'me':''}"><span>${['🥇','🥈','🥉'][k]} ${esc(x.nick)}</span><span class="num">${sgn(x.score)}</span></div>`).join(''):'<p class="muted" style="margin:6px 0 0">참가자 없음</p>'}</div>`).join('')}</div>`:''}`);
 }
 
@@ -354,8 +368,8 @@ function renderMy(){
       ${E.mode==='remote'?`<div class="box"><div><b>로그아웃</b></div><button class="btn sm ghost" id="outBtn">로그아웃</button></div>`:''}
       <p class="note">가상 게임 · 포인트는 현금이 아니에요</p></div>`;
   }
-  morph($('v-my'),`<div class="prof"><span class="tier" style="background:${t[2]}">${t[1]}</span><h3>${esc(s.nick||'이름 없음')} <button id="nick2">수정</button></h3>
-      <div class="w num">${P(w)}</div>
+  morph($('v-my'),`<div class="prof dhead"><span class="tier" style="background:${t[2]}">${t[1]}</span><h3>${esc(s.nick||'이름 없음')} <button id="nick2">수정</button></h3>
+      <small class="wl">총자산</small><div class="w num">${P(w)}</div>
       ${nx?`<div class="bar"><i style="width:${Math.min(100,(w-t[0])/(nx[0]-t[0])*100)}%"></i></div><div class="sm">다음 등급 '${nx[1]}'까지 ${P(nx[0]-w)}</div>`:''}</div>
     <div class="kv"><div>보관함<b>${s.inv.length}개</b></div><div>평가손익<b class="${invV-paid>=0?'up':'dn'}">${invV-paid>=0?'+':''}${won(invV-paid)}</b></div><div>도감<b>${got}/${IT.length}</b></div>
       <div>선착순 성공<b>${s.st.wins}/${s.st.drops}</b></div><div>추첨 당첨<b>${s.st.rwins}/${s.st.raffles}</b></div><div>최고 수익<b>${won(s.st.best)}</b></div><div>교환 성사<b>${s.st.trades||0}회</b></div><div class="achk" id="achBtn">업적<b>${Object.keys(s.ach||{}).length}/${ACH.length} ›</b></div><div>최고 반응<b>${s.st.react?(s.st.react/1000).toFixed(2)+'초':'-'}</b></div><div>연속 출석<b>${s.st.streak||0}일</b></div><div>패스트패스<b>${s.fp||0}장</b></div><div>이로치<b>${s.st.specials||0}개</b></div><div>컬렉션<b>${Object.keys(s.col||{}).length}개</b></div></div>
@@ -895,13 +909,15 @@ const gName=id=>GRADES.find(g=>g.id===id).n;
 let boxHist=[];
 function renderBox(){
   const n=now(),pity=S().pity||{};
-  morph($('v-box'),`<div class="bxhead"><h2>랜덤 박스</h2><p>포인트로 상자를 열면 상자 가격의 0.4~2배 가치 상품이 하나 나와요. 등급별 확률을 그대로 공개해요.</p></div>
-    <div class="boxes">${BOXES.map(b=>`<div class="bx"><div class="bxt"><b>${b.n}</b><span class="num">${P(b.price)}</span></div><small>최대 약 ${P(b.price*2)} 상품</small>
+  morph($('v-box'),`<div class="dhead"><span class="lbl">RANDOM BOX</span><h2>랜덤 박스</h2>
+      <div class="dstat"><div><small>기대 가치</small><b class="num">${Math.round(boxEV()*100)}%</b></div><div><small>천장</small><b class="num">${PITY}회</b></div><div><small>✦ 이로치</small><b class="num">1/150</b></div></div>
+      <div class="gbar">${GRADES.map(g=>`<i style="flex:${g.p};background:${GCOL[g.id]}"></i>`).join('')}</div></div>
+    <div class="boxes">${BOXES.map((b,i)=>`<div class="bx tix" style="--gc:${GCOL[GRADES[Math.min(i,3)].id]}"><div class="bxt"><b>${b.n}</b><span class="num">${P(b.price)}</span><small>최대 ${P(b.price*2)}</small></div>
+      <div class="tcut"></div>
       <div class="pity"><span>천장 ${pity[b.id]||0}/${PITY}</span><div class="mb"><i style="width:${(pity[b.id]||0)/PITY*100}%"></i></div></div>
       <button class="btn ${S().coins<b.price?'ghost':'hot'} wide" data-open="${b.id}" ${S().coins<b.price?'disabled':''}>${S().coins<b.price?'포인트 부족':'열기'}</button></div>`).join('')}</div>
     <h2 class="sec">확률표</h2>
     <table class="odds"><tr><th>등급</th><th>확률</th><th>나오는 상품 가치</th></tr>${GRADES.map(g=>`<tr><td><i class="gd" style="background:${GCOL[g.id]}"></i>${g.n}</td><td class="num">${(g.p*100).toFixed(0)}%</td><td>상자 가격의 ${Math.round(g.lo*100)}~${Math.round(g.hi*100)}%</td></tr>`).join('')}</table>
-    <p class="note">기대 가치 약 ${Math.round(boxEV()*100)}% · ${PITY}회 안에 에픽 이상 확정 · ✦ 1/150</p>
     ${boxHist.length?`<h2 class="sec">방금 연 상자</h2><div class="rows">${boxHist.slice(0,8).map(h=>rowHTML(BY[h.id],`<span class="num">${P(h.value)}</span><span class="tag" style="background:${GCOL[h.grade]}">${gName(h.grade)}</span>`,`<div class="meta">${h.x?'<span class="tag sp">✦ 이로치</span> ':''}${esc(h.box)} · ${h.value>=h.price?'+':''}${won(h.value-h.price)}P</div>`)).join('')}</div>`:''}`);
 }
 $('v-box').addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(b){e.stopPropagation();openBox(b.dataset.open)}},true);

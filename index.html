@@ -27,6 +27,7 @@
 <header class="hd">
   <button class="logo" data-go="home" aria-label="홈으로"><i aria-hidden="true"></i>오픈런 클럽</button>
   <span id="net" class="net" hidden></span>
+  <button id="chatBtn" class="icb" aria-label="채팅" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3.5V17H6a2 2 0 0 1-2-2z"/></svg><i id="chatDot" hidden></i></button>
   <button id="bell" class="icb" aria-label="알림"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" hidden></i></button>
   <button id="wallet" class="wal" data-go="my" aria-label="내 지갑"><span class="num" id="coins">0P</span><small id="worth">총자산 0P</small></button>
   <button id="mini" class="mini" tabindex="-1" aria-hidden="true"></button>
@@ -68,6 +69,8 @@
 </nav>
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="제품 상세"><div class="sh" id="sheetBody"></div></div>
 <div id="q" class="q" hidden role="dialog" aria-modal="true" aria-label="드롭 대기실"><button class="qx" id="qx">나가기</button><div id="qBody" class="qbody"></div></div>
+<div id="chat" class="chat" hidden role="dialog" aria-modal="true" aria-label="채팅"><div id="chatBody" class="chatb"></div></div>
+<button id="mega" class="mega" hidden></button>
 <div id="modal" class="modal" hidden role="dialog" aria-modal="true"><div class="mbox" id="modalBody"></div></div>
 <div id="toast" class="toast" role="status"></div>
 <div id="backhint" class="backhint" aria-hidden="true">‹</div>

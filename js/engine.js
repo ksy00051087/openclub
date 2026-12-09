@@ -152,6 +152,7 @@ export class RemoteEngine extends Base{
     es.addEventListener('trades',async e=>{const ev=JSON.parse(e.data);await this.loadTrades();this.emit('trades');
       const tr=this.tradeList.find(t=>t.id===ev.id);if(tr&&ev.ev==='new'&&tr.to===this.state.nick)this.emit('tradeNew',tr);if(tr&&ev.ev!=='new'&&tr.from===this.state.nick)this.emit('tradeDone',tr)});
     es.addEventListener('ach',e=>this.emit('ach',JSON.parse(e.data)));
+    es.addEventListener('chat',e=>this.emit('chat',JSON.parse(e.data)));
     es.addEventListener('rooms',e=>{const j=JSON.parse(e.data);this.rooms=j.rooms;this.online=j.online;this.emit('rooms')});
     es.onerror=()=>this.emit('conn',false);es.onopen=()=>this.emit('conn',true);
   }
@@ -167,6 +168,11 @@ export class RemoteEngine extends Base{
   async hall(){return (await this.req('/api/hall')).hall}
   room(key){return this.rooms[key]||0}
   async watch(key){try{await this.req('/api/room',{key:key||''})}catch(e){}}
+  // 채팅: 확성기(to 없음) / 1:1(to=닉네임)
+  async chat(){return this.req('/api/chat')}
+  async chatWith(nick){return this.req('/api/chat?with='+encodeURIComponent(nick))}
+  async say(text,to){return (await this.req('/api/chat',{text,...(to?{to}:{})})).msg}
+  async chatRead(nick){try{await this.req('/api/chat/read',{with:nick})}catch(e){}}
   async rank(){const j=await this.req('/api/rank');return j.rank.map(r=>({...r,me:r.nick===this.state.nick}))}
   logout(){localStorage.removeItem(KEY+'-token');this.token='';if(this.es)this.es.close()}
 }

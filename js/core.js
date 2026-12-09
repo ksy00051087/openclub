@@ -224,10 +224,11 @@ export function flashes(now=Date.now()){
 }
 
 // ---------- 랜덤 박스 ----------
-// 상자 가격의 약 2배까지 나온다. 등급별 확률과 가치 범위(상자 가격 대비)는 화면에 그대로 공개
+// 상자 가격의 최대 4배까지 나온다. 등급별 확률과 가치 범위(상자 가격 대비)는 화면에 그대로 공개
 export const BOXES=[{id:'basic',n:'베이직',price:50000},{id:'std',n:'스탠다드',price:200000},{id:'prem',n:'프리미엄',price:600000},{id:'grail',n:'그레일',price:2000000}];
-export const GRADES=[{id:'common',n:'커먼',p:0.50,lo:0.5,hi:0.8},{id:'rare',n:'레어',p:0.33,lo:0.8,hi:1.2},{id:'epic',n:'에픽',p:0.13,lo:1.2,hi:1.6},{id:'legend',n:'레전드',p:0.04,lo:1.6,hi:2.0}];
-export const PITY=20;    // 같은 상자를 20번 열 동안 에픽 이상이 없으면 다음은 에픽 이상 확정
+// 기대가치 약 70%: 대부분 손해(커먼·레어), 에픽 이상은 10%로 드물지만 레전드는 2~4배로 크게
+export const GRADES=[{id:'common',n:'커먼',p:0.63,lo:0.3,hi:0.6},{id:'rare',n:'레어',p:0.27,lo:0.6,hi:1.0},{id:'epic',n:'에픽',p:0.07,lo:1.2,hi:2.0},{id:'legend',n:'레전드',p:0.03,lo:2.0,hi:4.0}];
+export const PITY=30;    // 같은 상자를 30번 열 동안 에픽 이상이 없으면 다음은 에픽 이상 확정
 export const SPX=4;      // 이로치 시세 배율
 export const SP_DROP=1/300,SP_BOX=1/150;
 // 이로치 한정판: 줄 서는 선착순(hot·mid) 회차마다 1/2000 확률로 (사기 전에 보이니 물건이 우연히 이로치가 되는 1/300보다 훨씬 드물게)

@@ -171,7 +171,7 @@ async function startPractice(id){const r=await act('practice',{id});if(r!==undef
 // ---------- 헤더 · 피드 ----------
 function renderHeader(){
   if(!E)return;const s=S(),w=worth(s,now());$('coins').textContent=P(s.coins);$('worth').textContent='총자산 '+P(w);
-  $('bellDot').hidden=!s.log.some(l=>!l.read);
+  $('bellDot').hidden=!s.log.some(l=>!l.read);$('chatBtn').hidden=!chatOn();
   const net=$('net');net.hidden=false;
   if(E.mode==='remote'){net.className='net on';net.textContent=`온라인 ${E.online||1}명`}else{net.className='net';net.textContent='오프라인'}
 }
@@ -427,14 +427,14 @@ async function openTrade(nick,pre=[]){
   const t=tierOf(p.worth);
   const card=(o,side)=>{const it=BY[o.id];if(!it)return '';return `<button class="txi${o.x?' spx':''}" data-side="${side}" data-tu="${o.u}" aria-pressed="${(side==='get'?TX.get:TX.give).has(o.u)}">${art(it)}<span class="nm">${esc(it.n)}</span><span class="sz">${o.sz!=='ONE'?o.sz+' · ':''}#${won(o.s)}</span><b class="num">${P(vOf(o))}</b></button>`};
   const mine=S().inv.slice().sort((a,b)=>vOf(b)-vOf(a)),their=TX.their.slice().sort((a,b)=>vOf(b)-vOf(a));
-  modal(`<h3>${esc(nick)}님과 물물교환</h3><p class="muted" style="margin:0 0 10px"><span style="color:${t[2]};font-weight:800">${t[1]}</span> · 총자산 ${P(p.worth)} · 보관함 ${their.length}개</p>
+  modal(`<h3>${esc(nick)}님과 물물교환</h3><p class="muted" style="margin:0 0 10px"><span style="color:${t[2]};font-weight:800">${t[1]}</span> · 총자산 ${P(p.worth)} · 보관함 ${their.length}개</p>${chatOn()?`<button class="btn sm ghost dmto" data-dmto="${esc(nick)}">💬 1:1 채팅</button>`:''}
     <div class="txsec"><h4>받을 물건 <small id="txGetN"></small></h4>${their.length?`<div class="txg">${their.map(o=>card(o,'get')).join('')}</div>`:'<p class="muted">보관함이 비어 있어요.</p>'}</div>
     <div class="txsec"><h4>줄 물건 <small id="txGiveN"></small></h4>${mine.length?`<div class="txg">${mine.map(o=>card(o,'give')).join('')}</div>`:'<p class="muted">보관함이 비어 있어요.</p>'}</div>
     <div class="txsum" id="txSum"></div>
     <input class="fld" id="txMsg" maxlength="80" placeholder="한마디 남기기 (선택)">
     <div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="txGo">제안 보내기</button></div>`,
   m=>{
-    m.onclick=e=>{const b=e.target.closest('.txi');if(!b)return;const set=b.dataset.side==='get'?TX.get:TX.give,u=+b.dataset.tu;
+    m.onclick=e=>{const dm=e.target.closest('[data-dmto]');if(dm){closeModal();openChat('dm',dm.dataset.dmto);return}const b=e.target.closest('.txi');if(!b)return;const set=b.dataset.side==='get'?TX.get:TX.give,u=+b.dataset.tu;
       if(set.has(u))set.delete(u);else{if(set.size>=6){toast('한쪽에 6개까지 올릴 수 있어요');return}set.add(u)}b.setAttribute('aria-pressed',set.has(u));txSum()};
     m.querySelector('#txGo').onclick=async()=>{if(!TX.get.size||!TX.give.size){toast('받을 물건과 줄 물건을 하나 이상 골라주세요');return}
       const btn=m.querySelector('#txGo');btn.disabled=true;
@@ -723,21 +723,69 @@ function setTheme(t){
   ms.forEach((m,i)=>{if(t==='auto'){m.setAttribute('media',`(prefers-color-scheme: ${i?'dark':'light'})`);m.content=i?'#0b0b0b':'#eeeeee'}else{m.removeAttribute('media');m.content=t==='dark'?'#0b0b0b':'#eeeeee'}});
 }
 
+// ---------- 채팅: 확성기(전체) + 1:1 (서버 모드에서만) ----------
+const CH={open:false,view:'all',with:'',all:[],dms:[],msgs:[],unread:0,len:120};
+const chatOn=()=>!!E&&E.mode==='remote'&&!E.needJoin;
+async function loadChat(){try{const j=await E.chat();CH.all=j.all||[];CH.dms=j.dms||[];CH.len=j.len||120;CH.unread=CH.dms.reduce((a,d)=>a+(d.unread||0),0);chatDot()}catch(e){}}
+function chatDot(){$('chatDot').hidden=!CH.unread;const b=document.querySelector('#chatBody [data-cv="list"]');if(b)b.textContent='1:1'+(CH.unread?' '+CH.unread:'')}
+async function openChat(view='all',nick=''){if(!chatOn())return;CH.open=true;$('chat').hidden=false;$('mega').hidden=true;arm();
+  if(view==='dm'&&nick)return openDM(nick);CH.view=view;drawChat();await loadChat();if(CH.open&&CH.view===view)drawChat()}
+async function openDM(nick){if(nick===S().nick)return;CH.view='dm';CH.with=nick;CH.msgs=[];drawChat();
+  try{const j=await E.chatWith(nick);if(CH.view!=='dm'||CH.with!==nick)return;CH.with=j.nick;CH.msgs=j.msgs||[]}catch(e){toast(e.message);CH.view='list';drawChat();return}
+  const d=CH.dms.find(x=>x.nick===CH.with);if(d&&d.unread){CH.unread=Math.max(0,CH.unread-d.unread);d.unread=0;chatDot()}drawChat()}
+function closeChat(){if(!CH.open)return;CH.open=false;$('chat').hidden=true;disarm()}
+function chatBack(){if(CH.view==='dm'){CH.view='list';drawChat();loadChat().then(()=>{if(CH.open&&CH.view==='list')drawChat()})}else closeChat()}
+const msgHTML=m=>{const me=m.from===S().nick;return `<div class="cm${me?' me':''}">${me?'':`<b data-dm="${esc(m.from)}">${esc(m.from)}</b>`}<p>${esc(m.x)}</p><small>${hm(m.t)}</small></div>`};
+function chatList(){const v=CH.view;
+  if(v==='list')return CH.dms.length?`<div class="chd">${CH.dms.map(d=>`<button data-dm="${esc(d.nick)}"><span class="av">${esc(d.nick.slice(0,1))}</span><span class="tx"><b>${esc(d.nick)}</b><span>${d.mine?'나: ':''}${esc(d.last)}</span></span><span class="rt">${ago(d.t)}${d.unread?`<span class="n">${d.unread}</span>`:''}</span></button>`).join('')}</div>`:'<div class="empty">대화가 없어요.</div>';
+  const L=v==='dm'?CH.msgs:CH.all;return L.length?L.map(msgHTML).join(''):`<div class="empty">${v==='dm'?'첫 메시지를 보내 보세요.':'아직 조용해요.'}</div>`}
+function drawChat(){const v=CH.view;
+  const tabs=`<div class="seg" role="tablist"><button data-cv="all" aria-selected="${v==='all'}">📢 확성기</button><button data-cv="list" aria-selected="${v!=='all'}">1:1${CH.unread?' '+CH.unread:''}</button></div>`;
+  const head=v==='dm'?`<button class="chx" data-cb aria-label="뒤로">‹</button><h3>${esc(CH.with)}</h3><button class="chx" data-ctr="${esc(CH.with)}">교환</button>`:`<button class="chx" data-cx>닫기</button>${tabs}`;
+  const form=v==='list'?'':`<form class="chf" id="chF"><input id="chIn" maxlength="${CH.len}" placeholder="${v==='dm'?'메시지':'모두에게 외치기'}" enterkeyhint="send" autocomplete="off"><button>보내기</button></form>`;
+  $('chatBody').innerHTML=`<div class="chh">${head}</div><div class="chl${v==='list'?' flat':''}" id="chList">${chatList()}</div>${form}`;
+  const l=$('chList');l.scrollTop=l.scrollHeight}
+function drawChatList(){const l=$('chList');if(!l)return;const near=l.scrollHeight-l.scrollTop-l.clientHeight<120;l.innerHTML=chatList();if(near)l.scrollTop=l.scrollHeight}
+let megaT=0;
+function showMega(label,x,fn){const m=$('mega');m.innerHTML=`<b>${esc(label)}</b><span>${esc(x)}</span>`;m.hidden=false;m.onclick=()=>{m.hidden=true;fn()};
+  m.style.animation='none';void m.offsetWidth;m.style.animation='';clearTimeout(megaT);megaT=setTimeout(()=>{m.hidden=true},6000)}
+function onChat(d){const me=S().nick;
+  if(d.room==='all'){
+    if(d.del){CH.all=CH.all.filter(m=>m.id!==d.del);if(CH.open&&CH.view==='all')drawChatList();return}
+    CH.all.push(d.m);if(CH.all.length>100)CH.all.shift();
+    if(CH.open&&CH.view==='all')drawChatList();else if(d.m.from!==me)showMega('📢 '+d.m.from,d.m.x,()=>openChat('all'));
+    return}
+  const mine=d.m.from===me,nick=d.with;let c=CH.dms.find(x=>x.nick===nick);if(!c){c={nick,unread:0};CH.dms.unshift(c)}
+  Object.assign(c,{t:d.m.t,last:d.m.x,mine:mine?1:0});CH.dms.sort((a,b)=>b.t-a.t);
+  if(CH.open&&CH.view==='dm'&&CH.with===nick){CH.msgs.push(d.m);drawChatList();if(!mine)E.chatRead(nick);return}
+  if(!mine){c.unread=(c.unread||0)+1;CH.unread++;chatDot();showMega('💬 '+nick,d.m.x,()=>openChat('dm',nick))}
+  if(CH.open&&CH.view==='list')drawChatList()}
+$('chatBtn').onclick=()=>openChat(CH.unread?'list':'all');
+$('chatBody').addEventListener('click',e=>{const t=e.target;
+  if(t.closest('[data-cx]')){closeChat();return}
+  if(t.closest('[data-cb]')){chatBack();return}
+  const cv=t.closest('[data-cv]');if(cv){if(cv.dataset.cv!==CH.view){CH.view=cv.dataset.cv;drawChat();loadChat().then(()=>{if(CH.open&&CH.view===cv.dataset.cv)drawChatList()})}return}
+  const dm=t.closest('[data-dm]');if(dm){openDM(dm.dataset.dm);return}
+  const tr=t.closest('[data-ctr]');if(tr){const n=tr.dataset.ctr;closeChat();openTrade(n)}});
+$('chatBody').addEventListener('submit',async e=>{e.preventDefault();const i=$('chIn'),b=e.target.querySelector('button'),x=i.value.trim();if(!x)return;
+  b.disabled=true;try{await E.say(x,CH.view==='dm'?CH.with:'');i.value=''}catch(err){toast(err.message)}b.disabled=false;i.focus()});
+
 // ---------- 뒤로가기: 휴대폰 뒤로 버튼·제스처와 화면 왼쪽 가장자리에서 밀기 ----------
 // 열린 층(모달 > 대기실 > 상세)을 위에서부터 닫고, 없으면 이전 탭으로. 브라우저 기록에는 항목을 하나만 걸어 둔다
 const TABS_BACK=[];let armed=false,skipPop=false;
-const canBack=()=>!$('modal').hidden||!$('q').hidden||!!D||TABS_BACK.length>0;
+const canBack=()=>!$('modal').hidden||CH.open||!$('q').hidden||!!D||TABS_BACK.length>0;
 function arm(){if(!armed&&canBack()){window.history.pushState({openrun:1},'');armed=true}}
 function disarm(){if(armed&&!canBack()){armed=false;skipPop=true;window.history.back()}}
 function backOnce(){
   if(!$('modal').hidden){closeModal();return}
+  if(CH.open){chatBack();return}
   if(!$('q').hidden){closeRoom();return}
   if(D){closeDetail();return}
   const t=TABS_BACK.pop();if(t)go(t,true);
 }
 addEventListener('popstate',()=>{if(skipPop){skipPop=false;return}armed=false;backOnce();setTimeout(arm,0)});
 const goBack=()=>{if(armed)window.history.back();else backOnce()};
-const topLayer=()=>!$('modal').hidden?$('modalBody'):!$('q').hidden?$('q'):D?$('sheetBody'):$('main');
+const topLayer=()=>!$('modal').hidden?$('modalBody'):CH.open?$('chatBody'):!$('q').hidden?$('q'):D?$('sheetBody'):$('main');
 (()=>{
   const EDGE=30,hint=$('backhint');let g=null;
   const reset=(el,ok)=>{el.classList.remove('dragging');el.classList.add('snap');hint.classList.add('snap');
@@ -826,16 +874,17 @@ async function boot(){
     if(type==='tradeNew')toast(`🔁 ${data.from}님이 교환을 제안했어요 · MY › 교환`);
     if(type==='tradeDone')toast(data.st==='done'?`🔁 ${data.to}님이 교환을 수락했어요!`:data.st==='declined'?`${data.to}님이 교환을 거절했어요`:data.st==='failed'?'물건이 바뀌어 교환이 무산됐어요':'교환 제안이 끝났어요');
     if(type==='tradeDone'&&data.st==='done')burst();
+    if(type==='chat')onChat(data);if(type==='conn'&&data&&chatOn())loadChat();
     if(type==='ach')showAch(data)});
   drawFilters();go('home');rollTicker();
   if(!S().nick||E.needJoin)askNick(false);else afterInit();
 }
-function afterInit(){renderHeader();openFromLink()}
+function afterInit(){renderHeader();if(chatOn())loadChat();openFromLink()}
 // 알림을 눌러 들어왔을 때: ?item=제품 / ?tab=trade
-function openFromLink(){const q=new URLSearchParams(location.search),id=q.get('item'),tab=q.get('tab');
-  if(id&&BY[id])openDetail(id);if(tab==='trade'){myTab='trade';go('my')}
-  if(id||tab)window.history.replaceState(null,'',location.pathname)}
-navigator.serviceWorker?.addEventListener('message',e=>{const d=e.data?.open;if(!d)return;if(d.id&&BY[d.id])openDetail(d.id);if(d.tab==='trade'){myTab='trade';go('my')}});
+function openFromLink(){const q=new URLSearchParams(location.search),id=q.get('item'),tab=q.get('tab'),ch=q.get('chat');
+  if(id&&BY[id])openDetail(id);if(tab==='trade'){myTab='trade';go('my')}if(ch)openChat('dm',ch);
+  if(id||tab||ch)window.history.replaceState(null,'',location.pathname)}
+navigator.serviceWorker?.addEventListener('message',e=>{const d=e.data?.open;if(!d)return;if(d.id&&BY[d.id])openDetail(d.id);if(d.tab==='trade'){myTab='trade';go('my')}if(d.chat)openChat('dm',d.chat)});
 // ---------- 관심 상품 · 오픈 알림 ----------
 async function toggleWatch(id){const on=!S().watch?.[id];const r=await act('watch',{id,on});if(r===undefined)return;
   toast(on?`♥ 관심 상품에 담았어요 · 열리기 1분 전에 알려드려요`:'관심 상품에서 뺐어요');renderView(true);if(D)drawDetail(true);
@@ -912,7 +961,7 @@ function renderBox(){
   morph($('v-box'),`<div class="dhead"><span class="lbl">RANDOM BOX</span><h2>랜덤 박스</h2>
       <div class="dstat"><div><small>기대 가치</small><b class="num">${Math.round(boxEV()*100)}%</b></div><div><small>천장</small><b class="num">${PITY}회</b></div><div><small>✦ 이로치</small><b class="num">1/150</b></div></div>
       <div class="gbar">${GRADES.map(g=>`<i style="flex:${g.p};background:${GCOL[g.id]}"></i>`).join('')}</div></div>
-    <div class="boxes">${BOXES.map((b,i)=>`<div class="bx tix" style="--gc:${GCOL[GRADES[Math.min(i,3)].id]}"><div class="bxt"><b>${b.n}</b><span class="num">${P(b.price)}</span><small>최대 ${P(b.price*2)}</small></div>
+    <div class="boxes">${BOXES.map((b,i)=>`<div class="bx tix" style="--gc:${GCOL[GRADES[Math.min(i,3)].id]}"><div class="bxt"><b>${b.n}</b><span class="num">${P(b.price)}</span><small>최대 ${P(b.price*GRADES[GRADES.length-1].hi)}</small></div>
       <div class="tcut"></div>
       <div class="pity"><span>천장 ${pity[b.id]||0}/${PITY}</span><div class="mb"><i style="width:${(pity[b.id]||0)/PITY*100}%"></i></div></div>
       <button class="btn ${S().coins<b.price?'ghost':'hot'} wide" data-open="${b.id}" ${S().coins<b.price?'disabled':''}>${S().coins<b.price?'포인트 부족':'열기'}</button></div>`).join('')}</div>

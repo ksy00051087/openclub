@@ -148,3 +148,22 @@ test('운영자 지급 API: 키 확인·포인트·물건·회수', async()=>{
   await op(t,'sell',{u:999999});const er=await adm('/api/admin/errors');assert.ok(er.j.errors.some(x=>x.nick==='선물받기'&&x.what.startsWith('sell')));
   assert.equal((await adm('/api/admin/errors',null,'wrong-admin-key-0123456')).status,404);
 });
+
+test('채팅: 확성기·1:1·읽음·도배 막기', async()=>{
+  const A=(await call('/api/join',{nick:'수다A'})).j.token,B=(await call('/api/join',{nick:'수다B'})).j.token;
+  // B가 실시간으로 받는지
+  const ctl=new AbortController(),r=await fetch(BASE+'/api/events?token='+B,{signal:ctl.signal}),rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  const got=(async()=>{for(let i=0;i<40;i++){const {value}=await rd.read();buf+=dec.decode(value);if(buf.includes('event: chat')&&buf.includes('"room":"dm"'))return true}return false})();
+  const m1=await call('/api/chat',{text:'  안녕하세요 \n 모두 '},A);assert.equal(m1.status,200);assert.equal(m1.j.msg.x,'안녕하세요 모두');assert.equal(m1.j.msg.from,'수다A');
+  const spam=await call('/api/chat',{text:'또'},A);assert.equal(spam.status,400);assert.match(spam.j.error,/초 뒤/);
+  assert.equal((await call('/api/chat',{text:'   '},B)).status,400);
+  const d=await call('/api/chat',{text:'교환해요',to:'수다b'},A);assert.equal(d.status,200);
+  assert.equal((await call('/api/chat',{text:'나한테',to:'수다A'},A)).status,400);
+  assert.equal((await call('/api/chat',{text:'없는 사람',to:'없는사람'},A)).status,400);
+  assert.ok(await got,'B가 SSE로 1:1 메시지를 받음');ctl.abort();
+  let lb=(await call('/api/chat',null,B)).j;assert.ok(lb.all.some(m=>m.x==='안녕하세요 모두'));assert.equal(lb.dms.length,1);assert.equal(lb.dms[0].nick,'수다A');assert.equal(lb.dms[0].unread,1);
+  const conv=(await call('/api/chat?with='+encodeURIComponent('수다A'),null,B)).j;assert.equal(conv.msgs.length,1);assert.equal(conv.msgs[0].x,'교환해요');
+  lb=(await call('/api/chat',null,B)).j;assert.equal(lb.dms[0].unread,0,'열면 읽음');
+  const la=(await call('/api/chat',null,A)).j;assert.equal(la.dms[0].mine,1);assert.equal(la.dms[0].unread,0);
+  assert.equal((await call('/api/chat')).status,401);
+});

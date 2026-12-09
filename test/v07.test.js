@@ -56,9 +56,9 @@ test('취소분: 예고 후 열리고, 회차당 1인 1개', ()=>{
   const w2=W[1];if(w2){const z2=Object.keys(w2.q).find(z=>w2.q[z]>=1);assert.throws(()=>R.restockBuy(S,it.id,z2,w2.at+1),/1인 1개/)}
 });
 
-test('랜덤 박스: 기대가치 공개값, 천장 20회면 에픽 이상', ()=>{
+test('랜덤 박스: 기대가치 약 70%, 천장 30회면 에픽 이상', ()=>{
   assert.ok(Math.abs(GRADES.reduce((a,g)=>a+g.p,0)-1)<1e-9);
-  assert.ok(boxEV()>0.88&&boxEV()<0.95);
+  assert.ok(boxEV()>0.67&&boxEV()<0.73);
   const S=rich('박스'),now=Date.now();R.setRng(()=>0.01); // 늘 커먼 쪽
   try{
     for(let k=0;k<PITY-1;k++){const r=R.boxOpen(S,'basic',now);assert.equal(r.grade,'common')}

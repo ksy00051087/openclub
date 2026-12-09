@@ -16,7 +16,7 @@ R.setRng(()=>randomInt(1e9)/1e9);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.9.4';
+const VERSION='0.9.5';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -95,6 +95,33 @@ const userByNick=n=>{n=String(n||'').toLowerCase();for(const u of users.values()
 function trSave(t){q.trPut.run(t.id,t.a,t.b,JSON.stringify(t),t.t)}
 const pubTrade=t=>{const {a,b,...x}=t;return x};
 function trNotify(t,ev){for(const id of [t.a,t.b])toUser(id,'trades',{id:t.id,ev})}
+
+// ---------- 채팅: 확성기(전체) + 1:1 ----------
+// 메시지 {id,t,u:보낸 사람 id,x:내용}. 보낼 때 닉네임으로 바꾼다(닉 변경 반영). kv에 저장 → Supabase 백업도 같이 됨
+const CHAT={all:100,dm:200,len:120,allGap:5000,dmGap:600};
+const megaLog=JSON.parse(q.kvGet.get('chat:all')?.v||'[]');
+const dmKey=(a,b)=>'dm:'+[a,b].sort().join('|');
+const dmMem=new Map();function dmOf(k){let L=dmMem.get(k);if(!L){L=JSON.parse(q.kvGet.get(k)?.v||'[]');dmMem.set(k,L)}return L}
+const dmIdx=new Map();function idxOf(uid){let x=dmIdx.get(uid);if(!x){x=JSON.parse(q.kvGet.get('dmi:'+uid)?.v||'{}');dmIdx.set(uid,x)}return x} // {상대 id: {t:마지막, r:읽은 시각}}
+const idxSave=uid=>q.kvPut.run('dmi:'+uid,JSON.stringify(idxOf(uid)));
+const nickOf=id=>users.get(id)?.nick||'(알 수 없음)';
+const pubMsg=m=>({id:m.id,t:m.t,from:nickOf(m.u),x:m.x});
+const lastSent=new Map();let msgSeq=0;
+function chatText(s){const x=String(s||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,CHAT.len);if(!x)throw new R.GameError('메시지를 입력해 주세요');return x}
+function chatGap(u,kind,gap,now){const k=u.id+kind,t=lastSent.get(k)||0;if(now-t<gap)throw new R.GameError(`${Math.ceil((gap-(now-t))/1000)}초 뒤에 다시 보낼 수 있어요`);lastSent.set(k,now)}
+function dmList(u){const x=idxOf(u.id),out=[];
+  for(const [pid,v] of Object.entries(x)){if(!users.has(pid))continue;const L=dmOf(dmKey(u.id,pid)),m=L[L.length-1];if(!m)continue;
+    out.push({nick:nickOf(pid),t:m.t,last:m.x,mine:m.u===u.id?1:0,unread:L.filter(y=>y.u!==u.id&&y.t>(v.r||0)).length})}
+  return out.sort((a,b)=>b.t-a.t).slice(0,50)}
+function say(u,to,text,now){const x=chatText(text),m={id:now.toString(36)+(++msgSeq).toString(36),t:now,u:u.id,x};
+  if(!to){chatGap(u,'all',CHAT.allGap,now);megaLog.push(m);if(megaLog.length>CHAT.all)megaLog.splice(0,megaLog.length-CHAT.all);
+    q.kvPut.run('chat:all',JSON.stringify(megaLog));toAll('chat',{room:'all',m:pubMsg(m)});return pubMsg(m)}
+  const B=userByNick(to);if(!B)throw new R.GameError('없는 플레이어예요');if(B.id===u.id)throw new R.GameError('나에게는 보낼 수 없어요');
+  chatGap(u,'dm',CHAT.dmGap,now);const k=dmKey(u.id,B.id),L=dmOf(k);L.push(m);if(L.length>CHAT.dm)L.splice(0,L.length-CHAT.dm);q.kvPut.run(k,JSON.stringify(L));
+  const ia=idxOf(u.id),ib=idxOf(B.id);ia[B.id]={...(ia[B.id]||{}),t:now,r:now};ib[u.id]={...(ib[u.id]||{}),t:now};idxSave(u.id);idxSave(B.id);
+  const pm=pubMsg(m);toUser(u.id,'chat',{room:'dm',with:B.nick,m:pm});toUser(B.id,'chat',{room:'dm',with:u.nick,m:pm});
+  push(B.id,{title:'💬 '+u.nick,body:x,chat:u.nick,tag:'dm-'+u.id});
+  return pm}
 
 // ---------- 드롭별 실제 플레이어 기록 (멀티플레이 경쟁) ----------
 // key|sz → {e:[누른 시각...], w:실제 구매 수}
@@ -260,6 +287,9 @@ async function admin(req,res,url,p,now){
     push(U.id,{title:'🎁 '+r.title,body:r.body,id:r.items[0]?.id,tag:'grant'});
     console.log(`[운영자 지급] ${U.nick}: ${r.body}`);
     return json(res,200,{nick:U.nick,coins:U.S.coins,gave:r.body,value:r.value,items:r.items.map(o=>({u:o.u,id:o.id,sz:o.sz,x:o.x||0,value:o.paid}))})}
+  // 확성기 메시지 지우기 {id}
+  if(p==='/api/admin/chatdel'&&req.method==='POST'){const a=await body(req),k=megaLog.findIndex(m=>m.id===String(a.id));if(k<0)throw new R.GameError('없는 메시지예요');
+    megaLog.splice(k,1);q.kvPut.run('chat:all',JSON.stringify(megaLog));toAll('chat',{room:'all',del:String(a.id)});return json(res,200,{ok:1})}
   return json(res,404,{error:'없는 API'});
 }
 
@@ -295,6 +325,12 @@ async function api(req,res,url){
   if(p==='/api/owners'){const id=url.searchParams.get('id'),L=[];
     for(const P of users.values()){if(P.id===u.id)continue;const m=P.S.inv.filter(o=>o.id===id);if(m.length)L.push({nick:P.nick,n:m.length,sz:[...new Set(m.map(o=>o.sz))]})}
     return json(res,200,{owners:L.slice(0,30)})}
+  if(p==='/api/chat'&&req.method==='POST'){const a=await body(req);return json(res,200,{msg:say(u,a.to?String(a.to):'',a.text,now)})}
+  if(p==='/api/chat/read'&&req.method==='POST'){const a=await body(req),B=userByNick(a.with);if(B){const x=idxOf(u.id);if(x[B.id]){x[B.id].r=now;idxSave(u.id)}}return json(res,200,{ok:1})}
+  if(p==='/api/chat'){const w=url.searchParams.get('with');
+    if(w){const B=userByNick(w);if(!B)return json(res,404,{error:'없는 플레이어예요'});const x=idxOf(u.id);if(x[B.id]){x[B.id].r=now;idxSave(u.id)}
+      return json(res,200,{nick:B.nick,msgs:dmOf(dmKey(u.id,B.id)).slice(-100).map(pubMsg)})}
+    return json(res,200,{all:megaLog.slice(-60).map(pubMsg),dms:dmList(u),gap:CHAT.allGap,len:CHAT.len})}
   if(p==='/api/state'){if(R.daily(u.S,now)|prog(u,now).length||!u.S.season)persist(u);return json(res,200,{state:u.S,now})}
   if(p==='/api/op'&&req.method==='POST'){const a=await body(req);let result;try{result=op(u,a.op,a.args||{})}catch(e){logErr(u.nick,a.op+' '+JSON.stringify(a.args||{}).slice(0,200),e instanceof R.GameError?400:500,String(e&&e.stack||e).slice(0,600));throw e}
     // 다른 탭(같은 계정)에도 상태 반영

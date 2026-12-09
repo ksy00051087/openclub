@@ -643,3 +643,35 @@ h2.sec{border-top:0;padding-top:0;font-size:18px;font-weight:800;letter-spacing:
 .kv>div:last-child:nth-child(3n+1){grid-column:span 3}
 .kv>div:last-child:nth-child(3n+2){grid-column:span 2}
 .boxcta{background:var(--deep);background-image:var(--deep-bg);color:var(--on-deep)}
+
+/* ---------- 채팅: 확성기(전체) + 1:1 ---------- */
+.chat{position:fixed;inset:0;z-index:35;background:var(--paper);animation:fade var(--d2) var(--ease-out)}
+.chatb{display:flex;flex-direction:column;height:100%;max-width:520px;margin:0 auto}
+.chh{display:flex;align-items:center;gap:var(--s2);padding:calc(10px + var(--safe-t)) var(--pad) 10px;border-bottom:1px solid var(--line)}
+.chh .seg{flex:1;margin:0}
+.chh h3{flex:1;margin:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chx{min-height:36px;padding:0 12px;border-radius:var(--pill);background:var(--card);font-weight:600;font-size:13px;white-space:nowrap}
+.chl{flex:1;overflow:auto;padding:var(--s3) var(--pad);display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.cm{max-width:80%;align-self:flex-start;display:flex;flex-direction:column;gap:3px}
+.cm.me{align-self:flex-end;align-items:flex-end}
+.cm b{font-size:12px;font-weight:700;color:var(--mute);cursor:pointer}
+.cm p{margin:0;padding:9px 12px;border-radius:14px 14px 14px 4px;background:var(--card);font-size:14.5px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+.cm.me p{border-radius:14px 14px 4px 14px;background:var(--ink);color:var(--hot-ink)}
+.cm small{font:500 10.5px var(--mono);color:var(--mute)}
+.chf{display:flex;gap:8px;padding:10px var(--pad) calc(10px + var(--safe-b));border-top:1px solid var(--line);background:var(--paper)}
+.chf input{flex:1;min-width:0;font:inherit;font-size:16px;min-height:44px;border:0;border-radius:var(--pill);background:var(--sunk);color:var(--ink);padding:0 14px}
+.chf button{min-height:44px;padding:0 16px;border-radius:var(--pill);background:var(--ink);color:var(--hot-ink);font-weight:700;white-space:nowrap}
+.chf button:disabled{opacity:.45}
+.chd{display:flex;flex-direction:column}
+.chd button{display:flex;align-items:center;gap:12px;text-align:left;padding:12px var(--pad);border-bottom:1px solid var(--line);min-height:62px}
+.chd .av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-weight:800}
+.chd .tx{flex:1;min-width:0}.chd .tx b{display:block;font-size:14.5px}.chd .tx span{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chd .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font:500 10.5px var(--mono);color:var(--mute)}
+.chd .n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--sig);color:var(--on-red);font:700 11px var(--mono);display:grid;place-items:center}
+.chat .empty{margin:auto}
+.mega{position:fixed;left:50%;top:calc(58px + var(--safe-t));transform:translateX(-50%);z-index:20;width:calc(min(520px,100vw) - 24px);display:flex;gap:8px;align-items:center;text-align:left;
+  padding:10px 14px;border-radius:var(--r);background:var(--ink);color:var(--hot-ink);box-shadow:var(--shadow);font-size:13.5px;animation:megaIn var(--d3) var(--ease-out)}
+@keyframes megaIn{from{opacity:0;transform:translateX(-50%) translateY(-8px)}}
+.mega b{flex:none;font-weight:800}.mega span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chl.flat{padding:0;gap:0}
+.dmto{margin:0 0 12px}

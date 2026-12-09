@@ -1,7 +1,7 @@
 // 서비스 워커: 앱 파일을 기기에 저장해 두고, 인터넷이 없어도 오프라인 모드로 열리게 한다.
 // 전략: 저장본을 바로 보여주고(빠름) 뒤에서 새 버전을 받아 저장본을 갱신 → 다음에 열 때 새 버전.
 // 앱 파일을 추가·삭제하면 아래 SHELL 목록도 고칠 것 (npm test가 빠진 파일을 잡아준다).
-const VERSION='v0.9.4';
+const VERSION='v0.9.5';
 const CACHE='openrun-'+VERSION,FONTS='openrun-fonts';
 const SHELL=['./','index.html','config.js','manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png',
   'css/app.css','js/main.js','js/engine.js','js/rules.js','js/core.js','js/art.js',
@@ -47,7 +47,7 @@ self.addEventListener('push',e=>{
 });
 // 알림을 누르면 앱을 열고 해당 제품(또는 교환함)으로
 self.addEventListener('notificationclick',e=>{
-  e.notification.close();const d=e.notification.data||{},q=d.id?'?item='+encodeURIComponent(d.id):d.tab?'?tab='+d.tab:'';
+  e.notification.close();const d=e.notification.data||{},q=d.id?'?item='+encodeURIComponent(d.id):d.chat?'?chat='+encodeURIComponent(d.chat):d.tab?'?tab='+d.tab:'';
   e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{
     const c=cs.find(x=>x.url.startsWith(self.registration.scope));
     if(c){c.postMessage({open:d});return c.focus()}

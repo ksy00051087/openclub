@@ -159,6 +159,10 @@ h2.sec.rs{color:var(--sig)}
 /* 취소분: 흑백 화면에서 유일하게 빨간 칠 — 진행 중(LIVE)과 확실히 구별 */
 .tag.rs{background:var(--sig);color:oklch(99% 0 0)}
 .card.rs .art{box-shadow:inset 0 0 0 2px var(--sig)}
+/* 스페셜 회차: 금색 테두리 (빨강은 취소분 전용) */
+.card.sp .art{box-shadow:inset 0 0 0 2px var(--gold)}.card.rs.sp .art{box-shadow:inset 0 0 0 2px var(--sig),inset 0 0 0 4px var(--gold)}
+.tgrp.sp,h2.sec.sp{color:var(--gold)}
+.dsp{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:700;color:var(--gold)}
 .btn.rs{background:var(--sig);color:oklch(99% 0 0)}
 .tgrp.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sig);align-self:center;animation:blink 1.6s var(--ease-io) infinite}
 

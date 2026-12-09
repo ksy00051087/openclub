@@ -3,12 +3,12 @@
 한정판 오픈런·웨이팅·추첨을 가상으로 체험하고, 얻은 물건을 리셀해서 더 비싼 물건을 노리는 웹 게임.
 SSAFY 사이드프로젝트 그룹 12월 자체 앱 후보. 12/9(수) 아이디어 발표·투표용 시연이 1차 목표. 팀 시연용 목업.
 
-## 현재 상태 (v0.8.2, 서버 + 멀티플레이, 모바일 전용)
+## 현재 상태 (v0.8.3, 서버 + 멀티플레이, 모바일 전용)
 빌드 없는 ES 모듈. 브라우저와 Node 서버가 같은 규칙 코드(`js/core.js`, `js/rules.js`)를 쓴다.
 
 ```
 index.html            앱 화면 뼈대 (탭: 홈 / 발매 / 리셀 / 박스 / 랭킹 / MY)
-css/app.css           스타일: 영수증 느낌 흑백(강조색 없음, LIVE 빨간 점만). Pretendard + JetBrains Mono(숫자·라벨). 라이트/다크(MY › 설정 › 화면, localStorage `openrun-theme`). 모바일 전용(최대 520px). 톱니 아래끝 `.rc`/`--zig`
+css/app.css           스타일: 영수증 느낌 흑백(강조색 없음, LIVE 빨간 점만). Pretendard + JetBrains Mono(숫자·라벨). 라이트(기본)/다크/자동(MY › 설정 › 화면, localStorage `openrun-theme`). 모바일 전용(최대 520px). 톱니 아래끝 `.rc`/`--zig`
 js/main.js            화면(UI). 뷰는 morph()로 바뀐 부분만 고친다 (통째로 innerHTML 갈면 클릭이 씹힘)
 js/engine.js          LocalEngine(오프라인, localStorage `openrun-v2`) / RemoteEngine(서버, fetch+SSE)
 js/rules.js           게임 규칙: 출석, 연습 드롭, 선착순 입장·결제, 추첨 응모·정산, 리셀 구매·판매
@@ -44,8 +44,9 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 - 대기열 선택: 진행 30~80% 사이 한 번 '사이즈 바꾸기(1.5초 벌점)' · '패스트패스(앞 인원 절반, 일일 미션 올클리어 보상)' 제안
 - 메인 드롭(`mainItem`/`nextMain`): 매시 정각, 리셀 프리미엄×인기 상위 40개(hot 선착순) 중 하나. 짝수/홀수 시가 다른 자리에서 골라 연속 중복 없음. 홈 맨 위, 1분 전 알림·전체 웹 푸시, 카드에 '메인' 태그
 - 급매(`flashes`): 90초 슬롯마다 세 줄(15만P 이하/15~60만/60만 초과), 시세보다 10~20% 싸게 60~120초. 살 수 있는 급매가 없는 시간 약 8%. 가상 구매자가 `soldAt`에 가져감, 서버는 먼저 산 실제 플레이어 1명만. 급매 알림은 관심 상품이거나 살 수 있는 것만, 3분에 한 번
-- 랜덤 박스: 5만/20만/60만/200만P. 커먼 55%(0.4~0.7배)·레어 30%(0.7~1.1)·에픽 12%(1.1~1.6)·레전드 3%(1.6~2.0), 기대가치 약 79%(화면에 공개). 같은 상자 20번 에픽 미만이면 다음은 에픽 이상 확정. 먹거리 제외, 인기도² 가중
-- 스페셜 에디션 ✦(`o.x`): 시세 4배(`SPX`). 드롭 1/300, 박스 1/150. 가치 계산은 모두 `valOf()`
+- 랜덤 박스: 5만/20만/60만/200만P. 커먼 50%(0.5~0.8배)·레어 33%(0.8~1.2)·에픽 13%(1.2~1.6)·레전드 4%(1.6~2.0), 기대가치 약 91%(화면에 공개). 같은 상자 20번 에픽 미만이면 다음은 에픽 이상 확정. 먹거리 제외, 인기도² 가중
+- 이로치 ✦(`o.x`, 예전 이름 스페셜 에디션): 시세 4배(`SPX`). 드롭 1/300, 박스 1/150. 가치 계산은 모두 `valOf()`
+- 이로치 한정판(`spRound`·`irStock`·`irKey`): 줄 서는 선착순(hot·mid) 회차마다 1/200 확률(시간당 약 2번). 회차는 그대로 두고 같은 제품의 '✦ 이로치' 판매가 따로 붙음 — 오픈 1분(`IR_WIN`), 사이즈마다 재고의 5%(최소 1개), 몰리는 인원은 일반의 3%. 거기서 산 것만 ✦(via '이로치 선착순'), 일반 줄과 따로 1개씩 가능. 홈·발매 탭 맨 위 '✦ 이로치' 묶음, 상세에 이로치 입장 버튼. 연습 회차 제외. 금색 = 이로치, 빨강 = 취소분
 - 컬렉션: 같은 라인(fid) 배색 3종을 동시에 가지면 보너스, 배색 4개 이상 라인은 전부 모으면 한 번 더(`colBonus`). `progress()`에서 업적보다 먼저 확인
 - 리셀 구매·상시 판매·급매는 확인 창(결제액, 남는 포인트, 지금 되팔면, 본전까지 필요한 상승률)을 거친다. 판매도 확인 창(판매 금액·산 가격·손익). 상세에서 가진 물건은 바로 판매(고른 사이즈 우선, 없으면 가장 비싼 것)
 - 취소분은 빨간 칠(`.tag.rs` `.card.rs` `.btn.rs` `.tgrp.rs`, ↻)로 LIVE(검정+빨간 점)와 구별. 화면에서 빨간 칠은 취소분만
@@ -76,8 +77,8 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 - 서버: `Dockerfile` 또는 `render.yaml`(Render 무료 — 디스크 없음, 재배포 시 데이터 초기화). 배포 후 `config.js`에 주소를 넣으면 GitHub Pages 화면도 서버에 붙는다
 - 데이터 유지: `server/cloud.js`가 SQLite 변경을 Supabase `openrun_kv`(k text PK, v jsonb) 테이블로 2초마다 복사, 시작할 때 디스크가 비어 있으면 복원. 환경변수 `SUPABASE_URL`, `SUPABASE_KEY`(비밀 키, 서버에만). 없으면 백업 없이 동작. 표를 만든 뒤 `grant select, insert, update, delete on table public.openrun_kv to service_role;` 필요(없으면 403 42501). `/api/hello`의 `backup.fails`로 확인
 - 운영자 지급: 환경변수 `ADMIN_KEY`(16자 이상)가 있을 때만 `/api/admin/*`가 열린다. 헤더 `x-admin-key`가 틀리면 404
-  - `GET /api/admin/users` 유저 목록 · `GET /api/admin/items?q=이름` 품목 id 찾기 · `GET /api/admin/user?nick=` 상태 전체 · `GET /api/admin/errors` 최근 실패 요청 50개(메모리, 재시작 시 사라짐)
-  - `POST /api/admin/grant` `{nick, coins?, id?, sz?, n?(1~20), x?(스페셜), msg?, title?}` → 메모리 상태를 바로 고치고 저장·SSE·푸시. coins 음수 = 회수(0P까지). 규칙은 `R.grant`
+  - `GET /api/admin/users` 유저 목록 · `GET /api/admin/items?q=이름` 품목 id 찾기(price 정가 · market 시세 · value 지금 판매가) · `GET /api/admin/user?nick=` 상태 전체 · `GET /api/admin/errors` 최근 실패 요청 50개(메모리, 재시작 시 사라짐)
+  - `POST /api/admin/grant` `{nick, coins?, id?, sz?, n?(1~20), x?(스페셜), msg?, title?}` → 메모리 상태를 바로 고치고 저장·SSE·푸시. coins 음수 = 회수(0P까지). 물건은 지급 순간 판매가(시세×0.94, 스페셜 ×4)를 산 가격으로 기록하고 응답 `value`·알림에 시세 표시. 규칙은 `R.grant`
   - DB(SQLite·Supabase)를 SQL로 직접 고치면 안 됨: 서버가 메모리 상태로 덮어쓴다
 - 계정 만들기·로그인·키 입력은 사용자가 직접
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import {IT,BY,FAM,sizes,kindOf,openAt,rests,offs,CY,phaseOf,restocks,flashes,BOXES,GRADES,PITY,SPX,boxEV,colBonus,valOf,bid} from '../js/core.js';
+import {IT,BY,FAM,sizes,kindOf,openAt,rests,offs,CY,phaseOf,restocks,flashes,BOXES,GRADES,PITY,SPX,boxEV,colBonus,valOf,bid,spRound} from '../js/core.js';
 import {artSVG} from '../js/art.js';
 
 const rich=n=>{const S=R.newState(n);S.coins=1e10;return S};
@@ -25,6 +25,27 @@ test('선착순 등급: hot/mid/low가 모두 있고 low는 줄 없이 정가', 
   assert.throws(()=>R.retail(S,it.id,sz,now+1000),/이미/); // 회차당 1개
 });
 
+test('이로치 한정판: 회차마다 약 1/200, 같은 회차에 따로 붙고 산 것만 이로치', ()=>{
+  const L=IT.filter(i=>kindOf(i)==='hot'||kindOf(i)==='mid');let n=0,hit=0;
+  for(const it of L)for(let k=0;k<60;k++){n++;if(spRound(it,openAt(it,Date.now()+k*CY)))hit++}
+  assert.ok(hit/n>1/300&&hit/n<1/120,`비율 1/${Math.round(n/hit)}`);
+  assert.ok(!IT.some(i=>(kindOf(i)==='low'||i.mode!=='wait')&&spRound(i,openAt(i))),'상시 판매·추첨은 제외');
+  let got=null;for(const it of IT.filter(i=>kindOf(i)==='hot')){for(let k=2;k<400&&!got;k++){const t=openAt(it,Date.now()-k*CY);if(spRound(it,t))got={it,t}}if(got)break}
+  assert.ok(got,'이로치 회차 찾기');const {it,t}=got,sz=sizes(it)[0];
+  // 아주 빨리 누르면 이로치 줄에서 산다 → 그 물건만 이로치
+  const A=rich('이로치A');R.setRng(()=>0.99);
+  try{
+    const tk=R.fcfsEnter(A,it.id,sz,t+300,{},true);assert.equal(tk.ir,1);assert.ok(tk.key.endsWith('✦'))
+    const r=R.fcfsPay(A,tk.front+300);assert.equal(r.ok,true,'빠르면 성공');assert.equal(r.x,1);assert.equal(A.inv.at(-1).via,'이로치 선착순');
+    // 같은 회차 일반 줄은 그대로 (이로치 아님), 이로치와 별개로 1개 더 살 수 있다
+    const tk2=R.fcfsEnter(A,it.id,sz,t+400,{});assert.ok(!tk2.ir);const r2=R.fcfsPay(A,tk2.front+300);if(r2.ok)assert.equal(r2.x,0);
+    assert.throws(()=>R.fcfsEnter(rich('이로치B'),it.id,sz,t+61e3,{},true),/끝났어요|오픈 전/); // 오픈 1분까지만
+  }finally{R.setRng(Math.random)}
+  // 이로치가 없는 회차에는 못 들어간다
+  let t0=null;for(let k=2;k<50&&t0==null;k++){const x=openAt(it,Date.now()-k*CY);if(!spRound(it,x))t0=x}
+  assert.throws(()=>R.fcfsEnter(rich('이로치C'),it.id,sz,t0+300,{},true),/이로치가 없어요/);
+});
+
 test('취소분: 예고 후 열리고, 회차당 1인 1개', ()=>{
   const it=IT.find(i=>kindOf(i)==='hot'),S=rich('취소');const now0=Date.now();
   const t=openAt(it,now0-4*36e5);const W=restocks(it,t);assert.ok(W.length>=1);
@@ -37,7 +58,7 @@ test('취소분: 예고 후 열리고, 회차당 1인 1개', ()=>{
 
 test('랜덤 박스: 기대가치 공개값, 천장 20회면 에픽 이상', ()=>{
   assert.ok(Math.abs(GRADES.reduce((a,g)=>a+g.p,0)-1)<1e-9);
-  assert.ok(boxEV()>0.7&&boxEV()<0.9);
+  assert.ok(boxEV()>0.88&&boxEV()<0.95);
   const S=rich('박스'),now=Date.now();R.setRng(()=>0.01); // 늘 커먼 쪽
   try{
     for(let k=0;k<PITY-1;k++){const r=R.boxOpen(S,'basic',now);assert.equal(r.grade,'common')}

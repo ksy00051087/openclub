@@ -136,6 +136,8 @@ test('운영자 지급 API: 키 확인·포인트·물건·회수', async()=>{
   assert.ok((await adm('/api/admin/users')).j.users.some(u=>u.nick==='선물받기'));
   const it=IT.find(i=>i.cat==='kicks'),f=await adm('/api/admin/items?q='+encodeURIComponent(it.n));assert.ok(f.j.items.some(x=>x.id===it.id));
   const g=await adm('/api/admin/grant',{nick:'선물받기',coins:1000000,id:it.id,n:2,x:1,msg:'시연 보상'});assert.equal(g.status,200,JSON.stringify(g.j));
+  { const x=f.j.items.find(x=>x.id===it.id);assert.ok(x.market>0&&x.value>0&&x.value<x.market);
+    assert.ok(g.j.value>0&&g.j.items.every(o=>o.value>0)&&g.j.value===g.j.items.reduce((a,o)=>a+o.value,0));assert.match(g.j.gave,/시세 [\d,]+P/) }
   assert.equal(g.j.coins,1300000);assert.equal(g.j.items.length,2);assert.ok(g.j.items.every(o=>o.x===1&&sizes(it).includes(o.sz)));
   const st=(await call('/api/state',null,t)).j.state;assert.equal(st.coins,1300000);assert.equal(st.inv.length,2);assert.equal(st.log[0].kind,'bonus');assert.match(st.log[0].body,/시연 보상/);
   const back=await adm('/api/admin/grant',{nick:'선물받기',coins:-99999999});assert.equal(back.j.coins,0);

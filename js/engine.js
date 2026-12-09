@@ -37,7 +37,7 @@ export class LocalEngine extends Base{
     const S=this.state,now=this.now();let r;
     switch(op){
       case 'practice':r=R.practice(S,a.id,now);break;
-      case 'fcfsEnter':r=R.fcfsEnter(S,a.id,a.sz,now,{});break;
+      case 'fcfsEnter':r=R.fcfsEnter(S,a.id,a.sz,now,{},!!a.ir);break;
       case 'fcfsPay':r=R.fcfsPay(S,now);if(r.ok)this.pushFeed({nick:S.nick||'나',kind:'win',id:S.tk.id,serial:r.serial,me:1});break;
       case 'fcfsLeave':r=R.fcfsLeave(S);break;
       case 'fcfsSwitch':r=R.fcfsSwitch(S,a.sz,now,{});break;

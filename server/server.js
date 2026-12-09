@@ -10,13 +10,13 @@ import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
 import {makeVapid,sendPush} from './push.js';
 import {cloud} from './cloud.js';
-import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks,nextMain,sizes} from '../js/core.js';
+import {IT,BY,hs,mkt,bid,worth,openAt,dropKey,lastOpen,restocks,nextMain,sizes} from '../js/core.js';
 R.setRng(()=>randomInt(1e9)/1e9);
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.8.2';
+const VERSION='0.8.3';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -121,10 +121,10 @@ function op(u,name,a={}){
       const it=BY[a.id];if(!it)throw new R.GameError('없는 제품이에요');
       // 같은 회차·사이즈에 나보다 먼저 들어온 실제 플레이어 수와 이미 산 수를 반영
       const pre=S.tk;
-      const k0=`${R_key(S,it,now)}|${a.sz}`,d=dropOf(k0);
+      const k0=`${R_key(S,it,now)}${a.ir?'✦':''}|${a.sz}`,d=dropOf(k0);
       const before=d.e.filter(x=>x.u!==u.id&&x.at<now);
       const ctx={realAhead:before.length,minPos:before.reduce((m,x)=>Math.max(m,x.pos||0),0),realWon:d.w};
-      r=R.fcfsEnter(S,a.id,a.sz,now,ctx);
+      r=R.fcfsEnter(S,a.id,a.sz,now,ctx,!!a.ir);
       if(r!==pre&&!d.e.some(x=>x.u===u.id)){d.e.push({u:u.id,at:now,pos:r.pos});dropSave(k0)}
       break}
     case 'fcfsPay':{const tk=S.tk;r=R.fcfsPay(S,now);
@@ -249,12 +249,12 @@ async function admin(req,res,url,p,now){
   if(p==='/api/admin/errors')return json(res,200,{errors:errLog});
   if(p==='/api/admin/users')return json(res,200,{users:[...users.values()].map(u=>({nick:u.nick,coins:u.S.coins,worth:worth(u.S,now),items:u.S.inv.length})).sort((a,b)=>b.worth-a.worth)});
   if(p==='/api/admin/items'){const s=String(url.searchParams.get('q')||'').toLowerCase().replace(/\s+/g,'');if(!s)throw new R.GameError('q에 검색어를 넣어 주세요');
-    return json(res,200,{items:IT.filter(it=>(it.n+it.id).toLowerCase().replace(/\s+/g,'').includes(s)).slice(0,30).map(it=>({id:it.id,n:it.n,price:it.price,sizes:sizes(it)}))})}
+    return json(res,200,{items:IT.filter(it=>(it.n+it.id).toLowerCase().replace(/\s+/g,'').includes(s)).slice(0,30).map(it=>({id:it.id,n:it.n,price:it.price,market:mkt(it,now),value:bid(it,now),sizes:sizes(it)}))})}
   if(p==='/api/admin/grant'&&req.method==='POST'){const a=await body(req),U=userByNick(a.nick);if(!U)throw new R.GameError('없는 플레이어예요');
     const r=R.grant(U.S,a,now);prog(U,now);persist(U);toUser(U.id,'state',U.S);
     push(U.id,{title:'🎁 '+r.title,body:r.body,id:r.items[0]?.id,tag:'grant'});
     console.log(`[운영자 지급] ${U.nick}: ${r.body}`);
-    return json(res,200,{nick:U.nick,coins:U.S.coins,gave:r.body,items:r.items.map(o=>({u:o.u,id:o.id,sz:o.sz,x:o.x||0}))})}
+    return json(res,200,{nick:U.nick,coins:U.S.coins,gave:r.body,value:r.value,items:r.items.map(o=>({u:o.u,id:o.id,sz:o.sz,x:o.x||0,value:o.paid}))})}
   return json(res,404,{error:'없는 API'});
 }
 

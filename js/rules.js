@@ -1,7 +1,7 @@
 // 게임 규칙. 상태 객체 S를 바꾸고 결과를 돌려준다. 브라우저(오프라인 모드)와 서버가 같이 쓴다.
 // ctx: 멀티플레이 정보 {realAhead: 나보다 먼저 누른 실제 플레이어 수, minPos: 그들 중 가장 뒤 번호표, realWon: 이 사이즈를 이미 산 실제 플레이어 수}
 import {BY,IT,CATS,openAt,lastOpen,winLen,dropKey,crowd,applicants,stockOf,raffleChance,sizeShare,fasterShare,drain,mkt,ask,bid,expired,
-  WIN,RWIN,ANN,PAYWIN,worth,won,sizes,hs,kindOf,midLeft,midTau,restocks,rsLeft,flashes,BOXES,GRADES,PITY,SP_DROP,SP_BOX,FAM,colBonus,valOf} from './core.js';
+  WIN,RWIN,ANN,PAYWIN,worth,won,sizes,hs,kindOf,midLeft,midTau,restocks,rsLeft,flashes,BOXES,GRADES,PITY,SP_DROP,SP_BOX,spRound,irStock,irKey,IR_WIN,FAM,colBonus,valOf} from './core.js';
 
 export const START=300000,DAILY=100000;
 export function newState(nick=''){return {v:2,nick,coins:START,day:'',inv:[],raf:[],prac:{},seq:0,dex:{},log:[],tk:null,
@@ -16,8 +16,8 @@ const fail=m=>{throw new GameError(m)};
 let RNG=Math.random;export const setRng=f=>{RNG=f};
 function note(S,kind,title,body,id,t){S.log.unshift({n:++S.seq,t,kind,title,body,id,read:false});if(S.log.length>60)S.log.length=60}
 function addInv(S,o){S.inv.push(o);S.dex[o.id]=1;return o}
-// 드롭·박스로 새 물건을 얻을 때: 낮은 확률로 스페셜 에디션(시세 ×4)
-function gain(S,o,rate,now){if(RNG()<rate){o.x=1;S.st.specials=(S.st.specials||0)+1;note(S,'win','✦ 스페셜 에디션!',`${BY[o.id].n} #${won(o.s)} · 시세 4배`,o.id,now)}return addInv(S,o)}
+// 드롭·박스로 새 물건을 얻을 때: 낮은 확률로 이로치(시세 ×4)
+function gain(S,o,rate,now,force){if(force||RNG()<rate){o.x=1;S.st.specials=(S.st.specials||0)+1;note(S,'win','✦ 이로치!',`${BY[o.id].n} #${won(o.s)} · 시세 4배`,o.id,now)}return addInv(S,o)}
 function itemOf(id){const it=BY[id];if(!it)fail('없는 제품이에요');return it}
 function sizeOf(it,sz){const L=sizes(it);if(!L.includes(sz))fail('사이즈를 골라주세요');return sz}
 // 한 회차에 1인 1개
@@ -32,12 +32,12 @@ export function practice(S,id,now){const it=itemOf(id);if(kindOf(it)==='low')fai
 
 // ---------- 선착순 ----------
 // 번호표 계산. d = 오픈 후 누른 시각(ms). ctx = 실제 플레이어 정보
-function ticket(S,it,t,sz,d,now,ctx){
-  const [dm]=sizeShare(it,sz),stock=stockOf(it,sz),prac=!!S.prac[it.id]&&S.prac[it.id]===t;
+function ticket(S,it,t,sz,d,now,ctx,ir){
+  const [dm]=sizeShare(it,sz),stock=ir?irStock(it,sz):stockOf(it,sz),prac=!!S.prac[it.id]&&S.prac[it.id]===t;
   const jitter=hs(S.nick+t+it.id+now)*0.25-0.08; // 같은 반응 속도라도 조금씩 다른 운
   const conv=0.55+hs(it.id+'v'+t)*0.25;          // 앞사람 중 실제로 사는 비율
   let ahead,start,left,N;
-  if(kindOf(it)==='mid'){
+  if(kindOf(it)==='mid'&&!ir){
     // 보통 등급: 러시가 끝난 뒤에도 남은 재고가 천천히 줄어든다. 늦게 와도 앞에 서 있는 사람은 몇 명뿐
     const rest=midLeft(it,t,sz,d),rush=d<=20e3;
     ahead=rush?Math.round(stock*0.55*fasterShare(d)*(1+jitter)/conv):Math.round(3+hs(S.nick+now+'q')*Math.min(40,rest*0.3));
@@ -46,24 +46,26 @@ function ticket(S,it,t,sz,d,now,ctx){
     const dur0=3500+Math.min(13000,Math.sqrt(ahead)*240);
     left=Math.max(0,Math.round((midLeft(it,t,sz,d+dur0)-(rush?0:ahead*conv)-(ctx.realWon||0))*100)/100);
   }else{
-    N=Math.round(crowd(it,t)*dm);
+    N=Math.round(crowd(it,t)*dm*(ir?0.03:1)); // 이로치 줄은 알아챈 일부만 몰린다
     // 실제 플레이어끼리는 먼저 누른 사람이 항상 앞 번호 (ctx.minPos: 먼저 들어온 실제 플레이어의 가장 뒤 번호표)
     ahead=Math.max(Math.max(0,Math.round(N*Math.min(1,fasterShare(d)*(1+jitter))))+(ctx.realAhead||0),ctx.minPos||0);
     start=stock;left=Math.max(0,Math.round((stock-ahead*conv-(ctx.realWon||0))*100)/100);
   }
   const dur=3500+Math.min(13000,Math.sqrt(ahead)*240);  // 대기열 연출 시간
-  return {key:dropKey(it,t),id:it.id,sz,t,react:d,pos:ahead+1,total:Math.max(N,ahead+1),stock:start,full:stock,conv,left,dur,at:now,front:now+dur,drain:drain(it,sz),done:false,prac};
+  return {key:ir?irKey(it,t):dropKey(it,t),id:it.id,sz,t,react:d,pos:ahead+1,total:Math.max(N,ahead+1),stock:start,full:stock,conv,left,dur,at:now,front:now+dur,drain:ir?Math.max(0.2,drain(it,sz)*0.05):drain(it,sz),done:false,prac,...(ir?{ir:1}:{})};
 }
-// 오픈 후 누른 시각(반응 속도)으로 번호표를 받는다
-export function fcfsEnter(S,id,sz,now,ctx={}){
+// 오픈 후 누른 시각(반응 속도)으로 번호표를 받는다. ir = 따로 붙은 '✦ 이로치' 판매 줄
+export function fcfsEnter(S,id,sz,now,ctx={},ir=false){
   const it=itemOf(id);if(it.mode!=='wait')fail('응모 상품이에요');if(kindOf(it)==='low')fail('상시 판매 상품이에요. 바로 살 수 있어요');sizeOf(it,sz);
   const t=openAt(it,now,S.prac[id]),d=now-t;
-  if(d<0)fail('아직 오픈 전이에요');if(d>=winLen(it))fail('이번 회차 입장이 끝났어요');
-  const key=dropKey(it,t);
+  if(d<0)fail('아직 오픈 전이에요');
+  if(ir&&(S.prac[id]===t||!spRound(it,t)))fail('이번 회차에는 이로치가 없어요');
+  if(d>=(ir?IR_WIN:winLen(it)))fail('이번 회차 입장이 끝났어요');
+  const key=ir?irKey(it,t):dropKey(it,t);
   if(S.tk&&S.tk.key===key&&!S.tk.done)return S.tk;
   if(gotKey(S,key,now))fail('이번 회차에서 이미 샀어요 (1인 1개)');
   if(S.coins<it.price)fail(`포인트가 ${won(it.price-S.coins)}P 부족해요`);
-  S.tk=ticket(S,it,t,sz,d,now,ctx);
+  S.tk=ticket(S,it,t,sz,d,now,ctx,ir);
   S.st.drops++;bump(S,'drops',now);if(!S.st.react||d<S.st.react)S.st.react=d;
   return S.tk;
 }
@@ -71,11 +73,11 @@ export function fcfsEnter(S,id,sz,now,ctx={}){
 export function tkChance(tk,salt=''){const L=tk.left,sc=Math.max(1,tk.full*0.06);
   const p=L<=0?0.04+hs(tk.key+salt+'c')*0.12:Math.min(0.97,0.35+0.6*(1-Math.exp(-L/sc)));return Math.round(Math.min(0.97,Math.max(0.03,p+(hs(tk.key+salt+'n')-0.5)*0.16))*100)}
 // 줄 서는 중 다른 사이즈로 갈아타기 (한 번만). 새 줄에서 1.5초 늦게 누른 것으로 계산
-export function fcfsPreview(S,sz,now,ctx={}){const tk=S.tk;if(!tk)return null;const it=BY[tk.id];return ticket(S,it,tk.t,sz,tk.react+1500,now,ctx)}
+export function fcfsPreview(S,sz,now,ctx={}){const tk=S.tk;if(!tk)return null;const it=BY[tk.id];return ticket(S,it,tk.t,sz,tk.react+1500,now,ctx,tk.ir)}
 export function fcfsSwitch(S,sz,now,ctx={}){
   const tk=S.tk;if(!tk||tk.done)fail('진행 중인 대기열이 없어요');if(tk.sw)fail('사이즈는 한 번만 바꿀 수 있어요');if(now>=tk.front)fail('이미 차례가 왔어요');
   const it=BY[tk.id];sizeOf(it,sz);if(sz===tk.sz)fail('같은 사이즈예요');
-  const nt=ticket(S,it,tk.t,sz,tk.react+1500,now,ctx);nt.dur=Math.round(nt.dur*0.6);nt.front=now+nt.dur;nt.sw=1;nt.from=tk.sz;nt.fp=tk.fp;
+  const nt=ticket(S,it,tk.t,sz,tk.react+1500,now,ctx,tk.ir);nt.dur=Math.round(nt.dur*0.6);nt.front=now+nt.dur;nt.sw=1;nt.from=tk.sz;nt.fp=tk.fp;
   S.tk=nt;return nt;
 }
 // 패스트패스: 내 앞 대기 인원을 절반으로 (일일 미션 올클리어 보상)
@@ -90,7 +92,7 @@ export function fcfsPay(S,now){const tk=S.tk,r=payInner(S,now),st=S.st;
   if(r.ok){st.failRun=0;bump(S,'wins',now);S.got[tk.key]=now}
   else{st.fails=(st.fails||0)+1;st.failRun=(st.failRun||0)+1;st.maxFail=Math.max(st.maxFail||0,st.failRun);
     // 품절로 실패하면 이 회차 취소분 알림이 자동으로 켜진다
-    if(tk&&restocks(BY[tk.id],tk.t).length){S.rw=S.rw||{};S.rw[tk.key]=now;r.rw=1}}
+    if(tk&&!tk.ir&&restocks(BY[tk.id],tk.t).length){S.rw=S.rw||{};S.rw[tk.key]=now;r.rw=1}}
   return r;
 }
 function payInner(S,now){
@@ -102,7 +104,7 @@ function payInner(S,now){
   const left=tkLeft(tk,now);if(left<1)return {ok:false,why:'결제하는 사이 마지막 재고가 나갔어요'};
   if(S.coins<it.price)return {ok:false,why:'포인트가 부족해 결제가 실패했어요'};
   S.coins-=it.price;const serial=Math.max(1,Math.round((tk.full||tk.stock)-left+1));
-  const o=gain(S,{u:++S.seq,id:it.id,sz:tk.sz,s:serial,paid:it.price,t:now,via:tk.prac?'연습':'선착순'},SP_DROP,now);S.st.wins++;
+  const o=gain(S,{u:++S.seq,id:it.id,sz:tk.sz,s:serial,paid:it.price,t:now,via:tk.prac?'연습':tk.ir?'이로치 선착순':'선착순'},SP_DROP,now,!!tk.ir);S.st.wins++;
   return {ok:true,serial,left:Math.floor(left),x:o.x||0,u:o.u};
 }
 export function fcfsLeave(S){if(S.tk&&!S.tk.done)S.tk.done=true}
@@ -154,7 +156,7 @@ export function boxOpen(S,boxId,now){
   if(S.coins<box.price)fail(`포인트가 ${won(box.price-S.coins)}P 부족해요`);
   S.pity=S.pity||{};const n=S.pity[boxId]||0,pity=n>=PITY-1;
   // 등급 뽑기 (천장이면 에픽 이상만 놓고 비율대로)
-  const G=pity?GRADES.filter(g=>g.lo>=1.1):GRADES,tot=G.reduce((a,g)=>a+g.p,0);let r=RNG()*tot,g=G[G.length-1];
+  const G=pity?GRADES.filter(g=>g.lo>=1.2):GRADES,tot=G.reduce((a,g)=>a+g.p,0);let r=RNG()*tot,g=G[G.length-1];
   for(const x of G){if(r<x.p){g=x;break}r-=x.p}
   // 그 등급 가치 범위(상자 가격 대비)에 드는 물건 중 하나. 없으면 범위를 넓힌다
   const P=boxPool(now);let lo=g.lo*box.price,hi=g.hi*box.price,c=[];
@@ -163,7 +165,7 @@ export function boxOpen(S,boxId,now){
   const W=c.map(x=>x.it.pop*x.it.pop),sum=W.reduce((a,b)=>a+b,0);let q=RNG()*sum,pick=c[c.length-1].it;
   for(let k=0;k<c.length;k++){if(q<W[k]){pick=c[k].it;break}q-=W[k]}
   const L=sizes(pick);let z=RNG(),sz=L[L.length-1];for(const s of L){const w=sizeShare(pick,s)[1];if(z<w){sz=s;break}z-=w}
-  S.coins-=box.price;S.pity[boxId]=g.lo>=1.1?0:n+1;
+  S.coins-=box.price;S.pity[boxId]=g.lo>=1.2?0:n+1;
   const o=gain(S,{u:++S.seq,id:pick.id,sz,s:1+Math.floor(RNG()*pick.stock),paid:box.price,t:now,via:box.n+' 박스'},SP_BOX,now);
   S.st.boxes=(S.st.boxes||0)+1;if(g.id==='legend')S.st.legends=(S.st.legends||0)+1;bump(S,'box',now);
   return {box:boxId,grade:g.id,pity,item:o,value:valOf(o,now),price:box.price};
@@ -226,10 +228,11 @@ export function grant(S,a,now){
       const o=addInv(S,{u:++S.seq,id:it.id,sz,s:1+Math.floor(RNG()*it.stock),...(a.x?{x:1}:{}),paid:0,t:now,via:'운영자'});o.paid=valOf(o,now);items.push(o)}}
   if(!coins&&!items.length)fail('지급할 포인트나 물건이 없어요');
   const parts=[];if(coins)parts.push(`${coins>0?'+':''}${won(coins)}P`);
-  if(items.length)parts.push(`${BY[items[0].id].n}${a.x?' ✦':''}${items.length>1?` ×${items.length}`:` (${items[0].sz})`}`);
+  const value=items.reduce((v,o)=>v+o.paid,0);
+  if(items.length)parts.push(`${BY[items[0].id].n}${a.x?' ✦':''}${items.length>1?` ×${items.length}`:` (${items[0].sz})`} · 시세 ${won(value)}P`);
   const title=String(a.title||'운영자 지급').slice(0,30),body=(a.msg?String(a.msg).slice(0,80)+' · ':'')+parts.join(' · ');
   note(S,'bonus',title,body,items[0]?.id||null,now);
-  return {coins,items,title,body};
+  return {coins,items,value,title,body};
 }
 
 // 등급: 총자산 기준
@@ -315,7 +318,7 @@ export const ACH=[
   ['a_second','🔄','두 번째 기회','취소분으로 5번 구매',S=>(S.st.restocks||0)>=5,80000],
   ['a_box1','🎁','첫 언박싱','랜덤 박스 첫 개봉',S=>(S.st.boxes||0)>=1,10000],
   ['a_legend','🌟','레전드','랜덤 박스 레전드 등급',S=>(S.st.legends||0)>=1,100000],
-  ['a_special','✦','스페셜 에디션','스페셜 에디션 획득',S=>(S.st.specials||0)>=1,100000],
+  ['a_special','✦','이로치','이로치 획득',S=>(S.st.specials||0)>=1,100000],
   ['a_flash3','⚡','급매 사냥꾼','급매 3번 잡기',S=>(S.st.flashes||0)>=3,50000],
   ['a_set1','🧩','첫 컬렉션','라인 배색 3종 모으기',S=>(S.st.sets||0)>=1,30000],
   ['a_set5','🗂','컬렉터','컬렉션 5개 완성',S=>(S.st.sets||0)>=5,150000],

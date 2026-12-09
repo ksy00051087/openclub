@@ -226,10 +226,17 @@ export function flashes(now=Date.now()){
 // ---------- 랜덤 박스 ----------
 // 상자 가격의 약 2배까지 나온다. 등급별 확률과 가치 범위(상자 가격 대비)는 화면에 그대로 공개
 export const BOXES=[{id:'basic',n:'베이직',price:50000},{id:'std',n:'스탠다드',price:200000},{id:'prem',n:'프리미엄',price:600000},{id:'grail',n:'그레일',price:2000000}];
-export const GRADES=[{id:'common',n:'커먼',p:0.55,lo:0.4,hi:0.7},{id:'rare',n:'레어',p:0.30,lo:0.7,hi:1.1},{id:'epic',n:'에픽',p:0.12,lo:1.1,hi:1.6},{id:'legend',n:'레전드',p:0.03,lo:1.6,hi:2.0}];
+export const GRADES=[{id:'common',n:'커먼',p:0.50,lo:0.5,hi:0.8},{id:'rare',n:'레어',p:0.33,lo:0.8,hi:1.2},{id:'epic',n:'에픽',p:0.13,lo:1.2,hi:1.6},{id:'legend',n:'레전드',p:0.04,lo:1.6,hi:2.0}];
 export const PITY=20;    // 같은 상자를 20번 열 동안 에픽 이상이 없으면 다음은 에픽 이상 확정
-export const SPX=4;      // 스페셜 에디션 시세 배율
+export const SPX=4;      // 이로치 시세 배율
 export const SP_DROP=1/300,SP_BOX=1/150;
+// 이로치 한정판: 줄 서는 선착순(hot·mid) 회차마다 1/200 확률(물건이 우연히 이로치로 나오는 1/300보다 조금 높게)로
+// 회차는 그대로 두고, 같은 제품의 '✦ 이로치' 판매가 따로 붙는다. 수량은 사이즈마다 일반 재고의 5%(최소 1개), 오픈 1분 동안만 줄을 선다.
+// 선착순 회차가 시간당 약 440번이라 평균 시간당 2번쯤. 회차 시각 해시로 정해 서버·화면이 같다 (연습 회차 제외)
+export const SP_ROUND=1/200,IR_WIN=60e3;
+export const spRound=(it,t)=>it.mode==='wait'&&kindOf(it)!=='low'&&hs(it.id+'✦'+t)<SP_ROUND;
+export const irStock=(it,sz)=>Math.max(1,Math.round(stockOf(it,sz)*0.05));
+export const irKey=(it,t)=>dropKey(it,t)+'✦';
 export const boxEV=()=>GRADES.reduce((a,g)=>a+g.p*(g.lo+g.hi)/2,0);
 
 // ---------- 컬렉션 ----------
@@ -241,7 +248,7 @@ export const colBonus=(fid,lv)=>{const P=FAM[fid].map(id=>BY[id].price).sort((a,
   return lv===1?Math.max(20000,r1k(P.slice(0,3).reduce((a,b)=>a+b,0)*0.15)):Math.max(50000,r1k(P.reduce((a,b)=>a+b,0)*0.2))};
 
 // ---------- 공통 계산 ----------
-// 보관함 물건 하나의 지금 판매가 (스페셜 에디션은 ×4, 상한 먹거리는 0)
+// 보관함 물건 하나의 지금 판매가 (이로치은 ×4, 상한 먹거리는 0)
 export function valOf(o,t=Date.now()){const it=BY[o.id];return !it||expired(o,it,t)?0:bid(it,t,o.sz)*(o.x?SPX:1)}
 export function worth(S,t=Date.now()){let v=0;for(const o of S.inv)v+=valOf(o,t);return S.coins+v}
 export const won=n=>Math.round(n).toLocaleString('ko-KR');

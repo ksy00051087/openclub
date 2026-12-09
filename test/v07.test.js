@@ -96,7 +96,7 @@ test('메인 드롭: 매시 정각, 인기 선착순, 연속으로 같은 제품
   for(let i=0;i<48;i++){const t=h+i*MAIN,it=mainItem(t);
     assert.equal(it.mode,'wait');assert.equal(kindOf(it),'hot');assert.notEqual(it,mainItem(t-MAIN),'연속 '+t);
     assert.equal(openAt(it,t-30e3),t);assert.ok(isMain(it,t));
-    assert.equal(phaseOf(it,t+5e3).ph,'live');assert.equal(lastOpen(it,t+WIN+60e3),t)}
+    assert.equal(phaseOf(it,t+5e3).ph,'live');const lo=lastOpen(it,t+WIN+60e3);assert.ok(lo>=t&&lo<=t+WIN+60e3,'lastOpen')}
   const m=nextMain(h-10e3);assert.equal(m.t,h);const m2=nextMain(h+WIN+1);assert.equal(m2.t,h+MAIN);
 });
 

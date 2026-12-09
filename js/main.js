@@ -378,7 +378,7 @@ function renderMy(){
 const sellBtn=(o,ex,v,cls)=>`<button class="btn sm ${cls}" data-sell="${o.u}">${ex?'버리기':'판매 '+P(v)}</button>`;
 $('v-my').addEventListener('click',async e=>{
   const m=e.target.closest('[data-my]');if(m){myTab=m.dataset.my;lim=48;renderMy();return}
-  const th=e.target.closest('[data-theme]');if(th){setTheme(th.dataset.theme);renderMy();return}
+  const th=e.target.closest('button[data-theme]');if(th){/* <html data-theme>까지 잡히지 않게 버튼만 */setTheme(th.dataset.theme);renderMy();return}
   if(myTab==='trade'&&await tradeAct(e))return;
   const dc=e.target.closest('[data-dc]');if(dc){dexCat=dc.dataset.dc;renderMy();return}
   const sb=e.target.closest('[data-sell]');if(sb){e.stopPropagation();await sellFlow(+sb.dataset.sell,sb);return}

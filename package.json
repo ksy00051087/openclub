@@ -1,6 +1,6 @@
 {
   "name": "openrun-club",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "type": "module",
   "description": "한정판 오픈런·추첨·리셀 체험 웹 게임 (팀 시연용 목업)",

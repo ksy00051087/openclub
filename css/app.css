@@ -154,6 +154,12 @@ h2.sec button{font:700 11px var(--mono);color:var(--mute);white-space:nowrap;tex
 .tgrp:first-child{margin-top:var(--s2);border-top:0;padding-top:0}
 .tgrp small{font:500 11px var(--font);color:var(--mute);letter-spacing:0}
 .tgrp small span{font-family:var(--mono)}
+.tgrp.rs{color:var(--sig)}.tgrp.rs::before{content:"↻";font:800 18px var(--mono);animation:spin 2.4s linear infinite;display:inline-block}
+h2.sec.rs{color:var(--sig)}
+/* 취소분: 흑백 화면에서 유일하게 빨간 칠 — 진행 중(LIVE)과 확실히 구별 */
+.tag.rs{background:var(--sig);color:oklch(99% 0 0)}
+.card.rs .art{box-shadow:inset 0 0 0 2px var(--sig)}
+.btn.rs{background:var(--sig);color:oklch(99% 0 0)}
 .tgrp.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sig);align-self:center;animation:blink 1.6s var(--ease-io) infinite}
 
 /* 가로 줄 */
@@ -485,3 +491,5 @@ h2.sec button{font:700 11px var(--mono);color:var(--mute);white-space:nowrap;tex
 .row .br,.rk,.fl .br,.fl .sub,.fp s,.boxcta small,.boxcta .go,.stop .crumb,.dbrand,.price2>div,.sizes button,.dbox h3 small,.stats div,.stats b,.cax,.rng button,.tr,.bc .br,
 .qsub b,.big,.qstats div,.qstats b,.qsz button,.pad button,.code,.typed,.mres .verdict,.drum,.log .li small,.brands button small,.prof .tier,.prof h3 button,.prof .sm,.kv div,.kv b,
 .inv .meta,.dexsum button,.col small,.pity,.odds th,.bxr .grade,.bxr .br,.txsec h4 small,.txi .sz,.trx small,.mh small,.season small,.settings .note,.backhint{word-spacing:-.32em}
+
+@keyframes spin{to{transform:rotate(360deg)}}

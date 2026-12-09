@@ -1,7 +1,7 @@
 // 서비스 워커: 앱 파일을 기기에 저장해 두고, 인터넷이 없어도 오프라인 모드로 열리게 한다.
 // 전략: 저장본을 바로 보여주고(빠름) 뒤에서 새 버전을 받아 저장본을 갱신 → 다음에 열 때 새 버전.
 // 앱 파일을 추가·삭제하면 아래 SHELL 목록도 고칠 것 (npm test가 빠진 파일을 잡아준다).
-const VERSION='v0.8.1';
+const VERSION='v0.8.2';
 const CACHE='openrun-'+VERSION,FONTS='openrun-fonts';
 const SHELL=['./','index.html','config.js','manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png',
   'css/app.css','js/main.js','js/engine.js','js/rules.js','js/core.js','js/art.js',

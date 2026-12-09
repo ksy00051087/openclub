@@ -73,8 +73,8 @@ function ctaHTML(it,n){
   const p=PH(it,n),raf=it.mode==='raffle';
   if(kindOf(it)==='low'&&p.ph==='soon')return `<button class="btn sm ghost" disabled>${hm(p.t)} 판매</button>`;
   if(p.ph==='always')return gotIt(it,p.t)?`<button class="btn sm" disabled>이번 회차 구매함</button>`:`<button class="btn sm" data-retail="${it.id}">바로 구매</button>`;
-  if(p.ph==='restock')return gotIt(it,p.t)?`<button class="btn sm" disabled>구매 완료</button>`:`<button class="btn sm hot" data-room="${it.id}">취소분 잡기</button>`;
-  if(p.ph==='pre')return `<button class="btn sm hot" data-room="${it.id}">곧 풀림 <span class="num" data-cd="${p.w.at}">${mmss(p.w.at-n)}</span></button>`;
+  if(p.ph==='restock')return gotIt(it,p.t)?`<button class="btn sm" disabled>구매 완료</button>`:`<button class="btn sm rs" data-room="${it.id}">↻ 취소분 잡기</button>`;
+  if(p.ph==='pre')return `<button class="btn sm rs" data-room="${it.id}">↻ 곧 풀림 <span class="num" data-cd="${p.w.at}">${mmss(p.w.at-n)}</span></button>`;
   if(p.ph==='rwait')return gotIt(it,p.t)?`<button class="btn sm" disabled>구매 완료</button>`:`<button class="btn sm ghost" data-room="${it.id}">취소분 대기</button>`;
   const t=p.t,live=p.ph==='live',entry=raf&&S().raf.find(r=>r.key===dropKey(it,t));
   if(entry)return `<button class="btn sm" disabled>응모 완료</button>`;
@@ -100,7 +100,8 @@ function phaseLine(it,n){
 const heart=id=>{const on=!!S().watch?.[id];return `<button class="heart" data-watch="${id}" aria-pressed="${on}" aria-label="관심 상품${on?' 해제':''}">${on?'♥':'♡'}</button>`};
 function dropCard(it,t,n){
   const raf=it.mode==='raffle',p=PH(it,n),k=kindOf(it),hotp=p.ph==='live'||p.ph==='restock'||p.ph==='pre';
-  return `<article class="card${hotp?' live':''}" data-id="${it.id}">${heart(it.id)}<div class="tags">${raf?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${isMain(it,p.t)&&p.ph!=='rwait'?'<span class="tag main">메인</span>':''}${p.ph==='restock'||p.ph==='pre'?'':KTAG[k]||''}${p.ph==='live'?'<span class="tag live">LIVE</span>':p.ph==='restock'?'<span class="tag live">취소분</span>':''}</div>
+  const rsp=p.ph==='restock'||p.ph==='pre';
+  return `<article class="card${rsp?' rs':hotp?' live':''}" data-id="${it.id}">${heart(it.id)}<div class="tags">${raf?'<span class="tag raf">추첨</span>':'<span class="tag">선착순</span>'}${isMain(it,p.t)&&p.ph!=='rwait'?'<span class="tag main">메인</span>':''}${p.ph==='restock'||p.ph==='pre'?'':KTAG[k]||''}${p.ph==='live'?'<span class="tag live">LIVE</span>':p.ph==='restock'?'<span class="tag rs">↻ 취소분</span>':p.ph==='pre'?'<span class="tag rs">↻ 취소분 곧</span>':p.ph==='rwait'?'<span class="tag soft">취소분 대기</span>':''}</div>
     ${art(it)}<div class="br">${esc(it.br)}</div><div class="nm">${esc(it.n)}</div>
     <div class="pr num">${P(it.price)}<small>${it.est?'발매가(추정)':'발매가'}</small></div>
     <div class="sub">${phaseLine(it,n)}</div>
@@ -199,11 +200,11 @@ function renderHome(){
       <div class="rfoot"><div class="t num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div><div class="s">${hl?'입장 마감까지':'오픈까지'}</div>
       ${mGot?'<button class="btn" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="btn hot" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="btn ghost" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 오픈 알림 받기'}</button>`}</div></div>
     ${flashHTML(n)}
-    ${rs.length?`<h2 class="sec">취소분</h2><div class="hs">${rs.slice(0,10).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:''}
+    ${rs.length?`<h2 class="sec rs">↻ 취소분</h2><div class="hs">${rs.slice(0,10).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:''}
     ${missionHTML()}
     <button class="boxcta" data-go="box"><span><b>랜덤 박스</b><small>5만P부터</small></span><span class="go">열어보기 ›</span></button>
     ${(()=>{const w=Object.keys(S().watch||{}).map(id=>BY[id]).filter(Boolean).map(it=>({it,p:PH(it,n)})).sort((a,b)=>a.p.t-b.p.t).slice(0,4);
-      return w.length?`<h2 class="sec">관심 상품 <button data-fav>전체 보기</button></h2><div class="rows">${w.map(x=>rowHTML(x.it,x.p.ph==='always'?'<span class="tag soft">상시 판매</span>':x.p.ph==='live'?`<span class="tag live">지금 ${x.it.mode==='raffle'?'응모':'오픈'}</span>`:x.p.ph==='restock'||x.p.ph==='pre'?'<span class="tag live">취소분</span>':x.p.ph==='rwait'?'<span class="tag soft">취소분 대기</span>':`<span class="num" data-cd="${x.p.t}">${mmss(x.p.t-n)}</span><span class="tag soft">${hm(x.p.t)} ${x.it.mode==='raffle'?'응모':'오픈'}</span>`)).join('')}</div>`:''})()}
+      return w.length?`<h2 class="sec">관심 상품 <button data-fav>전체 보기</button></h2><div class="rows">${w.map(x=>rowHTML(x.it,x.p.ph==='always'?'<span class="tag soft">상시 판매</span>':x.p.ph==='live'?`<span class="tag live">지금 ${x.it.mode==='raffle'?'응모':'오픈'}</span>`:x.p.ph==='restock'||x.p.ph==='pre'?'<span class="tag rs">↻ 취소분</span>':x.p.ph==='rwait'?'<span class="tag soft">취소분 대기</span>':`<span class="num" data-cd="${x.p.t}">${mmss(x.p.t-n)}</span><span class="tag soft">${hm(x.p.t)} ${x.it.mode==='raffle'?'응모':'오픈'}</span>`)).join('')}</div>`:''})()}
     <h2 class="sec">지금 열린 선착순</h2>
     ${fc.length?`<div class="hs">${fc.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:`<div class="empty">지금 열린 선착순이 없어요.</div>`}
     <h2 class="sec">응모 진행 중</h2>
@@ -229,9 +230,15 @@ function renderDrops(force){
   if(!force&&sig===dropSig){updateCTAs($('dropList'));return}dropSig=sig;
   if(!list.length){$('dropList').innerHTML=`<div class="empty">조건에 맞는 제품이 없어요.</div>`;return}
   const grp=(title,cls,L)=>L.length?`<div class="tgrp ${cls}">${title} <small>${L.length}개</small></div><div class="grid">${L.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:'';
-  if(dropBy!=='time'){morph($('dropList'),`<div class="shopbar"><span class="muted">${won(list.length)}개</span></div><div class="grid">${list.slice(0,lim).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`);return}
+  if(dropBy!=='time'){
+    // 정렬해도 지금 살 수 있는 것부터: 취소분 → 진행 중 → 상시 판매 → 나머지(예정·취소분 대기). 묶음 안에서는 고른 순서
+    const G=[['취소분 풀림','rs',x=>x.p.ph==='restock'||x.p.ph==='pre'],['지금 진행 중','live',x=>x.p.ph==='live'],['상시 판매','',x=>x.p.ph==='always'],['예정','',()=>true]];
+    let left=lim,html=`<div class="shopbar"><span class="muted">${won(list.length)}개</span></div>`;const used=new Set();
+    for(const [title,cls,f] of G){const L=list.filter(x=>!used.has(x)&&f(x));L.forEach(x=>used.add(x));if(!L.length||left<=0)continue;
+      html+=`<div class="tgrp ${cls}">${title} <small>${L.length}개</small></div><div class="grid">${L.slice(0,left).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`;left-=L.length}
+    morph($('dropList'),html);return}
   const rs=list.filter(x=>x.p.ph==='restock'||x.p.ph==='pre'),live=list.filter(x=>x.p.ph==='live'),alw=list.filter(x=>x.p.ph==='always'),rw=list.filter(x=>x.p.ph==='rwait');
-  let html=grp('취소분 풀림','live',rs)+grp('지금 진행 중','live',live.slice(0,lim)),g=null,cnt=rs.length+live.length;
+  let html=grp('취소분 풀림','rs',rs)+grp('지금 진행 중','live',live.slice(0,lim)),g=null,cnt=rs.length+live.length;
   const rest=list.filter(x=>x.p.ph==='soon').slice(0,Math.max(0,lim-cnt));
   for(const x of rest){const k=hm(x.t);if(k!==g){if(g)html+='</div>';g=k;html+=`<div class="tgrp">${k} <small>${x.it.mode==='raffle'&&F.mode==='raffle'?'응모 시작':'오픈'} · <span data-cd="${x.t}">${mmss(x.t-n)}</span> 후</small></div><div class="grid">`}html+=dropCard(x.it,x.t,n)}
   if(g)html+='</div>';

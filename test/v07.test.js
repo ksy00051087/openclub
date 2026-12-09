@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import {IT,BY,FAM,sizes,kindOf,openAt,restocks,flashes,BOXES,GRADES,PITY,SPX,boxEV,colBonus,valOf,bid} from '../js/core.js';
+import {IT,BY,FAM,sizes,kindOf,openAt,rests,offs,CY,phaseOf,restocks,flashes,BOXES,GRADES,PITY,SPX,boxEV,colBonus,valOf,bid} from '../js/core.js';
 import {artSVG} from '../js/art.js';
 
 const rich=n=>{const S=R.newState(n);S.coins=1e10;return S};
@@ -83,4 +83,14 @@ test('급매: 대부분의 시간에 살 수 있는 급매가 있다', ()=>{
   let none=0,sum=0;const t0=Date.now();
   for(let k=0;k<1500;k++){const t=t0+k*41e3,n=flashes(t).filter(f=>t<f.soldAt).length;sum+=n;if(!n)none++}
   assert.ok(sum/1500>1.2,'평균 '+sum/1500);assert.ok(none/1500<0.2,'없음 '+none/1500);
+});
+
+test('회차 휴식: mid·low는 회차의 약 30%를 쉬고, 쉬는 회차로는 열리지 않는다', ()=>{
+  const L=IT.filter(it=>['mid','low'].includes(kindOf(it))).slice(0,300);let rest=0,all=0;
+  for(const it of L)for(let k=0;k<20;k++){const t=Date.UTC(2026,11,9)+k*7.3e6;const o=openAt(it,t);assert.ok(!rests(it,o),it.id);all++;
+    if(rests(it,offs(it)+Math.floor((t-offs(it))/CY)*CY))rest++}
+  assert.ok(rest/all>0.25&&rest/all<0.35,'휴식 비율 '+rest/all);
+  const lo=IT.find(it=>kindOf(it)==='low'),S=rich('rest');let t=Date.UTC(2026,11,9);
+  while(!rests(lo,offs(lo)+Math.floor((t-offs(lo))/CY)*CY))t+=CY;
+  assert.equal(phaseOf(lo,t).ph,'soon');assert.throws(()=>R.retail(S,lo.id,sizes(lo)[0],t),/쉬어요/);
 });

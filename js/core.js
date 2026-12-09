@@ -6,6 +6,7 @@ import tech from './data/tech.js';
 import life from './data/life.js';
 import more from './data/more.js';
 import extra from './data/extra.js';
+import winter from './data/winter.js';
 
 export const CATS={
  kicks:{n:'스니커즈',s:{jordan:'조던',dunk:'덩크·포스',run:'러닝',classic:'클래식·테라스',canvas:'캔버스·스케이트',boot:'부츠·샌들'}},
@@ -33,7 +34,7 @@ function vn(seed,x){const i=Math.floor(x),f=x-i,a=knot(seed,i-1),b=knot(seed,i),
 // ---------- 카탈로그 ----------
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const IT=[];
-for(const [fid,cat,sub,br,line,k,price,mode,pop,stock,note,est,cws] of [...kicks,...wear,...tech,...life,...extra]){
+for(const [fid,cat,sub,br,line,k,price,mode,pop,stock,note,est,cws] of [...kicks,...wear,...tech,...life,...extra,...winter]){
   [...cws,...(more[fid]||[])].forEach((c,j)=>{const [nm,model,col,pa=0,rs=0,pr=0,ak]=c,p=clamp(pop+pa,5,100);
     IT.push({i:IT.length,id:fid+(j+1),fid,br,line,n:(line+' '+nm).trim(),cat,sub,k:ak||k,c:col.split(' '),pop:p,
       stock:Math.max(rs>=3?3:5,Math.round(stock*(rs>=3?0.35:rs>=2?0.6:1))),price:pr||price,mode,note,rs,est,model:/\?/.test(model)?'':model.trim()})});
@@ -120,17 +121,21 @@ export const PAYWIN=15e3;     // 차례가 오면 15초 안에 결제
 export const kindOf=it=>it.mode!=='wait'?'raffle':it.pop>=72?'hot':it.pop>=55||premium(it)>=1.1?'mid':'low';
 export const offs=it=>Math.floor(hs(it.id+'o')*120)*MIN;
 export const winLen=it=>{const k=kindOf(it);return k==='raffle'?RWIN:k==='mid'?MIDWIN:k==='low'?CY:WIN};
+// 보통(mid)·상시(low) 선착순은 회차의 30%를 쉰다 → 한꺼번에 열린 제품 수가 약 70%
+export const REST=0.3;
+export const rests=(it,t)=>{const k=kindOf(it);return (k==='mid'||k==='low')&&hs(it.id+'rest'+t)<REST};
 // 현재 열려 있거나 다음에 열릴 회차의 시작 시각
 export function openAt(it,now=Date.now(),prac){
   const L=winLen(it);if(prac&&now<prac+L)return prac;
   const o=offs(it);let t=o+Math.floor((now-o)/CY)*CY;if(now-t>=L)t+=CY;
+  for(let g=0;g<12&&rests(it,t);g++)t+=CY;
   // 메인 드롭으로 뽑힌 시각이 평소 회차보다 먼저면 그쪽이 이번 회차
   if(mainable(it)){const h=mainAt(now);for(const m of [h,h+MAIN])if(now<m+WIN&&m<t&&mainItem(m)===it)return m}
   return t;
 }
 // 가장 최근에 열린 회차(지금 이전). 취소분 재입고는 이 회차 기준
 export function lastOpen(it,now=Date.now(),prac){
-  const o=offs(it),t=o+Math.floor((now-o)/CY)*CY;let r=prac&&prac<=now&&prac>t?prac:t;
+  const o=offs(it);let t=o+Math.floor((now-o)/CY)*CY;for(let g=0;g<12&&rests(it,t);g++)t-=CY;let r=prac&&prac<=now&&prac>t?prac:t;
   if(mainable(it)){const h=mainAt(now);for(const m of [h,h-MAIN])if(m<=now&&m>r&&mainItem(m)===it){r=m;break}}
   return r;
 }
@@ -192,7 +197,7 @@ export function restocks(it,t){
 export const rsLeft=(w,sz,now)=>now<w.at?(w.q[sz]||0):Math.max(0,(w.q[sz]||0)*(1-(now-w.at)/w.gone));
 // 드롭 카드의 상태: always(상시) · soon · live · rwait(취소분 대기) · pre(곧 풀림) · restock(풀림) · ended
 export function phaseOf(it,now=Date.now(),prac){
-  const k=kindOf(it);if(k==='low')return {ph:'always',t:openAt(it,now,prac)};
+  const k=kindOf(it);if(k==='low'){const t=openAt(it,now,prac);return {ph:now>=t?'always':'soon',t}}
   const t=openAt(it,now,prac);if(now>=t&&now<t+winLen(it))return {ph:'live',t};
   if(it.mode==='wait'){const t0=lastOpen(it,now,prac),W=restocks(it,t0);
     if(W.length&&now>=t0+winLen(it)&&now<W[W.length-1].end){const w=W.find(x=>now<x.end);

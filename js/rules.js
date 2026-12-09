@@ -111,7 +111,7 @@ export function fcfsLeave(S){if(S.tk&&!S.tk.done)S.tk.done=true}
 // 줄 없이 정가로 산다. 회차(2시간)마다 1인 1개
 export function retail(S,id,sz,now){
   const it=itemOf(id);if(kindOf(it)!=='low')fail('상시 판매 상품이 아니에요');sizeOf(it,sz);
-  const key=dropKey(it,openAt(it,now));if(gotKey(S,key,now))fail('이번 회차에서 이미 샀어요. 다음 회차에 다시 살 수 있어요');
+  const t=openAt(it,now);if(now<t)fail('이번 회차는 쉬어요. 다음 판매를 기다려 주세요');const key=dropKey(it,t);if(gotKey(S,key,now))fail('이번 회차에서 이미 샀어요. 다음 회차에 다시 살 수 있어요');
   if(S.coins<it.price)fail(`포인트가 ${won(it.price-S.coins)}P 부족해요`);
   S.coins-=it.price;S.got[key]=now;const o=addInv(S,{u:++S.seq,id,sz,s:1+Math.floor(RNG()*it.stock),paid:it.price,t:now,via:'정가'});
   bump(S,'retail',now);return {price:it.price,item:o};

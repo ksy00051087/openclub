@@ -71,6 +71,7 @@ const gotIt=(it,t)=>!!S().got?.[dropKey(it,t)];
 const KTAG={hot:'',mid:'<span class="tag soft">여유</span>',low:'<span class="tag soft">상시 판매</span>'};
 function ctaHTML(it,n){
   const p=PH(it,n),raf=it.mode==='raffle';
+  if(kindOf(it)==='low'&&p.ph==='soon')return `<button class="btn sm ghost" disabled>${hm(p.t)} 판매</button>`;
   if(p.ph==='always')return gotIt(it,p.t)?`<button class="btn sm" disabled>이번 회차 구매함</button>`:`<button class="btn sm" data-retail="${it.id}">바로 구매</button>`;
   if(p.ph==='restock')return gotIt(it,p.t)?`<button class="btn sm" disabled>구매 완료</button>`:`<button class="btn sm hot" data-room="${it.id}">취소분 잡기</button>`;
   if(p.ph==='pre')return `<button class="btn sm hot" data-room="${it.id}">곧 풀림 <span class="num" data-cd="${p.w.at}">${mmss(p.w.at-n)}</span></button>`;
@@ -88,6 +89,7 @@ function ctaHTML(it,n){
 function phaseLine(it,n){
   const p=PH(it,n),raf=it.mode==='raffle',k=kindOf(it);
   if(p.ph==='always')return `줄 없이 정가 구매 · 회차당 1개`;
+  if(k==='low')return `이번 회차 쉼 · <b data-cd="${p.t}">${mmss(p.t-n)}</b> 뒤 판매`;
   if(p.ph==='restock')return `<b class="hot">취소분 풀림</b> · <b data-cd="${p.w.end}">${mmss(p.w.end-n)}</b> 남음`;
   if(p.ph==='pre')return `<b class="hot">취소분 곧 풀림</b> · <b data-cd="${p.w.at}">${mmss(p.w.at-n)}</b>`;
   if(p.ph==='rwait')return `품절 · 취소분 대기 <b data-cd="${p.end}">${mmss(p.end-n)}</b>`;
@@ -113,12 +115,12 @@ function rowHTML(it,right,extra=''){return `<div class="row" data-id="${it.id}">
 
 // ---------- 화면 전환 ----------
 let cur='home',lim=48;
-function go(t){
-  if(t!==cur){cur=t;lim=48;scrollTo({top:0})}
+function go(t,back){
+  if(t!==cur){if(!back){TABS_BACK.push(cur);if(TABS_BACK.length>20)TABS_BACK.shift()}cur=t;lim=48;scrollTo({top:0})}
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.t===t);
   for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+t;
   const slot=document.querySelector(`#v-${t} .fslot`);if(slot)slot.appendChild($('filters'));$('filters').hidden=!slot;
-  renderView(true);
+  renderView(true);arm();
 }
 $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)go(b.dataset.t)};
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!e.target.closest('.mbox'))go(g.dataset.go);if(e.target.closest('[data-fav]')){F.mode='fav';go('drops')}});
@@ -161,6 +163,11 @@ function rollTicker(){const L=E.feedItems;if(!L.length){$('ticker').innerHTML=`<
   const f=L[tickN++%Math.min(L.length,8)];$('ticker').innerHTML=`<div data-id="${f.id}">${f.x?'<span class="tag sp">✦ 스페셜</span>':'<i class="dot"></i>'} ${feedText(f)} <span class="muted">· ${ago(f.t)}</span></div>`}
 
 // ---------- 홈 ----------
+const DOW='일월화수목금토';
+const dayLabel=t=>{const d=new Date(t);return `${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} ${DOW[d.getDay()]}`};
+// 영수증 막대 그래프: 24시간 시세, 최고점에 알약 표시
+function barsHTML(it,n){const v=history(it,864e5,40,n),mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1;
+  return `<div class="bars" aria-label="24시간 시세">${v.map(x=>`<i style="height:${(22+(x-mn)/r*78).toFixed(1)}%"></i>`).join('')}<span class="pk">최고 ${won(mx)}</span></div>`}
 function flashHTML(n,lim=4){
   const L=flashes(n);if(!L.length)return '';
   return `<h2 class="sec">급매</h2><div class="flash">${L.slice(0,lim).map(f=>{const it=BY[f.id],gone=n>=f.soldAt,mine=S().fl?.[f.key];
@@ -169,7 +176,9 @@ function flashHTML(n,lim=4){
       <div class="sub">${f.sz!=='ONE'?f.sz+' · ':''}${gone?'판매 완료':mine?'내가 샀어요':`<span data-cd="${f.end}">${mmss(f.end-n)}</span> 남음`}</div></div>
       ${gone||mine?'':`<button class="btn sm hot" data-flash="${f.key}">사기</button>`}</div>`}).join('')}</div>`;
 }
+let printed=false; // 영수증 인쇄 애니메이션은 처음 한 번만
 function renderHome(){
+  if(!printed&&!renderHome.h)renderHome.h=setTimeout(()=>{printed=true},1400);
   const n=now(),all=IT.map(it=>({it,p:PH(it,n)})).map(x=>({...x,t:x.p.t}));
   const live=all.filter(x=>x.p.ph==='live').sort((a,b)=>b.it.pop-a.it.pop);
   const rs=all.filter(x=>x.p.ph==='restock'||x.p.ph==='pre').sort((a,b)=>(a.p.ph==='restock'?0:1)-(b.p.ph==='restock'?0:1)||b.it.pop-a.it.pop);
@@ -180,9 +189,15 @@ function renderHome(){
   const rafs=live.filter(x=>x.it.mode==='raffle').sort((a,b)=>(a.it.price>free)-(b.it.price>free)).slice(0,12),fc=live.filter(x=>x.it.mode==='wait').slice(0,12);
   const reps=Object.keys(CATS).map(k=>IT.filter(i=>i.cat===k).sort((a,b)=>b.pop-a.pop)[0]);
   morph($('v-home'),`
-    <div class="hero main" data-id="${h.id}"><div class="hx"><div class="k">메인 드롭 · ${hl?'지금 오픈':hm(M.t)}</div><h3>${esc(h.n)}</h3><div class="s">${esc(h.br)} · 발매가 ${P(h.price)} · 리셀 ${P(mkt(h,n))}</div>
-      <div class="t num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div><div class="s">${hl?'입장 마감까지':'오픈까지'}</div>
-      ${mGot?'<button class="btn" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="btn hot" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="btn" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 오픈 알림 받기'}</button>`}</div>${art(h)}</div>
+    <div class="slot" aria-hidden="true"></div>
+    <div class="hero main${printed?'':' p'}" data-id="${h.id}">
+      <div class="rh"><span class="k">메인 드롭</span><span class="lbl">${dayLabel(M.t)}</span></div>
+      <div class="rt"><h3>${esc(h.n)}</h3><span class="r">${hm(M.t)}</span><small>${esc(h.br)}</small><small class="r">선착순 · 1분</small></div>
+      <div class="rbody">${art(h)}${barsHTML(h,n)}</div>
+      <div class="rstats"><div><span class="lbl">발매가</span><b>${won(h.price)}</b></div><div><span class="lbl">리셀 시세</span><b>${won(mkt(h,n))}</b></div><div><span class="lbl">프리미엄</span><b class="${mkt(h,n)>=h.price?'up':'dn'}">${pct(mkt(h,n)/h.price-1)}</b></div>
+        <div><span class="lbl">한정 수량</span><b>${won(h.stock)}</b></div><div><span class="lbl">예상 대기</span><b>${won(crowd(h,M.t))}</b></div><div><span class="lbl">경쟁률</span><b>${won(Math.max(1,Math.round(crowd(h,M.t)/h.stock)))}:1</b></div></div>
+      <div class="rfoot"><div class="t num" data-cd="${hl?M.t+WIN:M.t}">${mmss((hl?M.t+WIN:M.t)-n)}</div><div class="s">${hl?'입장 마감까지':'오픈까지'}</div>
+      ${mGot?'<button class="btn" disabled>구매 완료</button>':hl||M.t-n<180e3?`<button class="btn hot" data-room="${h.id}">${hl?'지금 입장':'대기실 가기'}</button>`:mPrac?'':`<button class="btn ghost" data-watch="${h.id}" aria-pressed="${!!S().watch?.[h.id]}">${S().watch?.[h.id]?'♥ 알림 켜짐':'♡ 오픈 알림 받기'}</button>`}</div></div>
     ${flashHTML(n)}
     ${rs.length?`<h2 class="sec">취소분</h2><div class="hs">${rs.slice(0,10).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:''}
     ${missionHTML()}
@@ -207,11 +222,14 @@ let dropSig='';
 function renderDrops(force){
   const n=now();
   $('modeSeg').innerHTML=[['all','전체'],['wait','선착순'],['raffle','응모'],['fav','♥ 관심']].map(([k,v])=>`<button role="tab" data-m="${k}" aria-selected="${F.mode===k}">${v}</button>`).join('');
+  morph($('dropSort'),sortChips(DSORTS,dropBy));
   const list=IT.filter(it=>match(it)).map(it=>({it,p:PH(it,n)})).map(x=>({...x,t:x.p.t})).sort((a,b)=>a.t-b.t||b.it.pop-a.it.pop);
-  const sig=lim+'|'+list.slice(0,lim).map(x=>x.it.id+x.t+x.p.ph).join()+'|'+S().raf.length+'|'+F.mode+'|'+Object.keys(S().watch||{}).length;
+  if(dropBy!=='time'){const key=SKEY(n)[dropBy],ks=new Map(list.map(x=>[x.it.id,dropBy==='low'||dropBy==='high'?(dropBy==='low'?x.it.price:-x.it.price):key(x.it)]));list.sort((a,b)=>ks.get(a.it.id)-ks.get(b.it.id)||a.t-b.t)}
+  const sig=dropBy+'|'+lim+'|'+list.slice(0,lim).map(x=>x.it.id+x.t+x.p.ph).join()+'|'+S().raf.length+'|'+F.mode+'|'+Object.keys(S().watch||{}).length;
   if(!force&&sig===dropSig){updateCTAs($('dropList'));return}dropSig=sig;
   if(!list.length){$('dropList').innerHTML=`<div class="empty">조건에 맞는 제품이 없어요.</div>`;return}
   const grp=(title,cls,L)=>L.length?`<div class="tgrp ${cls}">${title} <small>${L.length}개</small></div><div class="grid">${L.map(x=>dropCard(x.it,x.t,n)).join('')}</div>`:'';
+  if(dropBy!=='time'){morph($('dropList'),`<div class="shopbar"><span class="muted">${won(list.length)}개</span></div><div class="grid">${list.slice(0,lim).map(x=>dropCard(x.it,x.t,n)).join('')}</div>`);return}
   const rs=list.filter(x=>x.p.ph==='restock'||x.p.ph==='pre'),live=list.filter(x=>x.p.ph==='live'),alw=list.filter(x=>x.p.ph==='always'),rw=list.filter(x=>x.p.ph==='rwait');
   let html=grp('취소분 풀림','live',rs)+grp('지금 진행 중','live',live.slice(0,lim)),g=null,cnt=rs.length+live.length;
   const rest=list.filter(x=>x.p.ph==='soon').slice(0,Math.max(0,lim-cnt));
@@ -224,15 +242,20 @@ $('modeSeg').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;F.mod
 function updateCTAs(root){const n=now();for(const c of root.querySelectorAll('.card[data-id]')){const it=BY[c.dataset.id],cta=c.querySelector('.cta');if(!cta)continue;const h=ctaHTML(it,n);if(cta.dataset.h!==h){cta.innerHTML=h;cta.dataset.h=h}}}
 
 // ---------- 리셀 샵 ----------
-const SORTS=[['pop','인기순'],['prem','프리미엄 높은 순'],['up','24시간 급상승'],['down','24시간 급하락'],['low','낮은 가격순'],['high','높은 가격순'],['new','발매가 높은 순']];
-$('sort').innerHTML=SORTS.map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-let sortBy='pop',shopB=-1;
-$('sort').onchange=e=>{sortBy=e.target.value;lim=48;renderShop(true)};
+const SORTS=[['pop','인기순'],['prem','프리미엄 높은순'],['up','급상승'],['down','급하락'],['low','가격 낮은순'],['high','가격 높은순'],['new','발매가 높은순']];
+const DSORTS=[['time','오픈 임박순'],['pop','인기순'],['prem','프리미엄 높은순'],['low','가격 낮은순'],['high','가격 높은순']];
+let sortBy='pop',dropBy='time',shopB=-1;
+const sortChips=(L,v)=>L.map(([k,t])=>`<button data-so="${k}" aria-pressed="${v===k}">${t}</button>`).join('');
+$('shopSort').onclick=e=>{const b=e.target.closest('[data-so]');if(!b)return;sortBy=b.dataset.so;lim=48;renderShop(true);scrollTo({top:0,behavior:'smooth'})};
+$('dropSort').onclick=e=>{const b=e.target.closest('[data-so]');if(!b)return;dropBy=b.dataset.so;lim=48;renderDrops(true);scrollTo({top:0,behavior:'smooth'})};
+// 정렬 기준 값(작을수록 앞). 프리미엄 = 지금 시세 ÷ 발매가
+const SKEY=n=>({pop:it=>-it.pop,prem:it=>-mkt(it,n)/it.price,up:it=>-change(it,864e5,n),down:it=>change(it,864e5,n),low:it=>mkt(it,n),high:it=>-mkt(it,n),new:it=>-it.price});
 function renderShop(force){
   const n=now(),b=Math.floor(n/BK);if(!force&&b===shopB)return;shopB=b;
   const list=IT.filter(it=>match(it,false));$('shopCount').textContent=`상품 ${won(list.length)}개`;
-  const key={pop:it=>-it.pop,prem:it=>-mkt(it,n)/it.price,up:it=>-change(it,864e5,n),down:it=>change(it,864e5,n),low:it=>mkt(it,n),high:it=>-mkt(it,n),new:it=>-it.price}[sortBy];
-  const ks=new Map(list.map(it=>[it.id,key(it)]));list.sort((a,b)=>ks.get(a.id)-ks.get(b.id));
+  morph($('shopSort'),sortChips(SORTS,sortBy));
+  const key=SKEY(n)[sortBy];
+  const ks=new Map(list.map(it=>[it.id,key(it)]));list.sort((a,b)=>ks.get(a.id)-ks.get(b.id)||b.pop-a.pop);
   morph($('shopFlash'),flashHTML(n,6));
   morph($('shopGrid'),list.length?list.slice(0,lim).map(it=>shopCard(it,n)).join(''):`<div class="empty">조건에 맞는 제품이 없어요.</div>`);
 }
@@ -303,6 +326,7 @@ function renderMy(){
   }else{
     body=`<div class="settings">
       <div class="box"><div><b>연결</b><small>${E.mode==='remote'?'서버':'오프라인'}</small></div><button class="btn sm ghost" id="srvBtn">${E.mode==='remote'?'서버 변경':'서버 연결'}</button></div>
+      <div class="box"><div><b>화면</b><small>${{auto:'기기 설정 따라감',light:'라이트',dark:'다크'}[theme()]}</small></div><div class="tseg" role="group" aria-label="화면 테마">${[['auto','자동'],['light','라이트'],['dark','다크']].map(([k,v])=>`<button data-theme="${k}" aria-pressed="${theme()===k}">${v}</button>`).join('')}</div></div>
       ${installBox()}
       ${notifBox()}
       <div class="box"><div><b>닉네임</b><small>${esc(s.nick||'없음')}</small></div><button class="btn sm ghost" id="nickBtn">바꾸기</button></div>
@@ -320,6 +344,7 @@ function renderMy(){
 const sellArm={};
 $('v-my').addEventListener('click',async e=>{
   const m=e.target.closest('[data-my]');if(m){myTab=m.dataset.my;lim=48;renderMy();return}
+  const th=e.target.closest('[data-theme]');if(th){setTheme(th.dataset.theme);renderMy();return}
   if(myTab==='trade'&&await tradeAct(e))return;
   const dc=e.target.closest('[data-dc]');if(dc){dexCat=dc.dataset.dc;renderMy();return}
   const sb=e.target.closest('[data-sell]');if(sb){e.stopPropagation();await sellFlow(+sb.dataset.sell,sb);return}
@@ -426,11 +451,11 @@ function openDetail(id){
     <div class="hype"><i style="width:${it.pop}%"></i></div><p class="note">${esc(it.note)}</p>
     <div id="dPrice"></div><div class="dbox" id="dDrop"></div><div class="dbox" id="dChart"></div><div class="dbox" id="dTrade"></div><div class="dbox" id="dMine"></div><div class="dbox" id="dCol" ${FAM[it.fid]?'':'hidden'}></div><div class="dbox" id="dOwn"></div><div class="dbox" id="dRel"></div>
     <p class="note" style="text-align:center"><button class="btn sm ghost" data-img="${it.id}">내 사진으로 바꾸기</button></p>`;
-  $('sheetBody').scrollTop=0;drawDetail(true);$('shX').focus();
+  $('sheetBody').scrollTop=0;drawDetail(true);$('shX').focus({preventScroll:true});arm();
   $('dOwn').innerHTML='<h3>가진 사람 <small>물물교환</small></h3><p class="note" style="margin:0">불러오는 중…</p>';
   E.owners(id).then(L=>{if(!D||D.id!==id)return;$('dOwn').innerHTML=`<h3>가진 사람 <small>${L.length?L.length+'명':''}</small></h3>`+(L.length?`<div class="owners">${L.slice(0,12).map(o=>`<div class="mrow"><span><b>${esc(o.nick)}</b>${[o.sz.filter(z=>z!=='ONE').join(', '),o.n>1?o.n+'개':''].filter(Boolean).map(x=>' · '+x).join('')}</span><button class="btn sm ghost" data-own="${esc(o.nick)}">교환 제안</button></div>`).join('')}</div>`:'<p class="note" style="margin:0">없음</p>')}).catch(()=>{if(D&&D.id===id)$('dOwn').hidden=true});
 }
-function closeDetail(){D=null;$('sheet').hidden=true;document.body.style.overflow='';renderView(true)}
+function closeDetail(){D=null;$('sheet').hidden=true;document.body.style.overflow='';renderView(true);disarm()}
 function drawDetail(all){
   if(!D)return;const it=BY[D.id],n=now(),s=S(),b=Math.floor(n/BK);
   const put=(k,h)=>{if(D.h[k]!==h){D.h[k]=h;$(k).innerHTML=h}};
@@ -463,18 +488,20 @@ function drawDetail(all){
   if(FAM[it.fid])put('dCol',colHTML(it.fid,it.id));
 }
 function chartHTML(it,v,span,n){
-  const N=v.length,mn=Math.min(...v),mx=Math.max(...v),lo=Math.min(mn,it.price)*0.98,hi=Math.max(mx,it.price)*1.02,r=hi-lo||1;
+  // 막대는 기간 안 최저~최고 폭에 맞춘다. 발매가 점선은 그 범위 안일 때만
+  const N=v.length,mn=Math.min(...v),mx=Math.max(...v),sp=Math.max(mx-mn,mx*0.01),lo=mn-sp*0.5,hi=mx+sp*0.08,r=hi-lo||1,pin=it.price>lo&&it.price<hi;
   const X=i=>(i/(N-1)*300).toFixed(1),Y=y=>(8+(1-(y-lo)/r)*104).toFixed(1);
   const pts=v.map((y,i)=>`${X(i)},${Y(y)}`).join(' '),chg=v[N-1]-v[0],col=chg>=0?'var(--up)':'var(--down)';
   const lab=t=>span>=864e5*2?new Date(t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}):hm(t);
   return `<h3>시세 <span class="rng">${RANGES.map(([l,m])=>`<button data-r="${m}" aria-pressed="${m===D.rng}">${l}</button>`).join('')}</span></h3>
     <div class="cax" style="margin:0 0 4px"><span id="cv" class="num" style="font-size:20px;color:var(--ink)">${P(v[N-1])}</span><span class="pl ${chg>=0?'up':'dn'}">${chg>=0?'+':''}${won(chg)}P (${pct(chg/v[0])})</span></div>
     <svg class="chart" id="chart" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="시세 그래프" data-n="${N}" data-span="${span}">
-    <polygon points="0,120 ${pts} 300,120" fill="${col}" opacity=".1"/>
-    <line x1="0" x2="300" y1="${Y(it.price)}" y2="${Y(it.price)}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
-    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".05"/></linearGradient></defs>
+    ${v.map((y,i)=>{const w=300/N;return `<rect x="${(i*w+w*.18).toFixed(2)}" width="${(w*.64).toFixed(2)}" y="${Y(y)}" height="${(120-Y(y)).toFixed(1)}" fill="url(#cg)"/>`}).join('')}
+    ${pin?`<line x1="0" x2="300" y1="${Y(it.price)}" y2="${Y(it.price)}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`:''}
+
     <line id="cx" x1="0" x2="0" y1="0" y2="120" stroke="var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0"/></svg>
-    <div class="cax"><span>${lab(n-span)}</span><span>최고 ${won(mx)} · 최저 ${won(mn)} · 점선 = 발매가</span><span>지금</span></div>`;
+    <div class="cax"><span>${lab(n-span)}</span><span>최고 ${won(mx)} · 최저 ${won(mn)}${pin?' · 점선 발매가':''}</span><span>지금</span></div>`;
 }
 $('sheet').addEventListener('pointermove',e=>{const c=e.target.closest('#chart');if(!c||!D)return;const rc=c.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-rc.left)/rc.width));
   const it=BY[D.id],span=D.rng,n=now(),t=n-span*(1-f),v=mkt(it,t);$('cx').setAttribute('x1',f*300);$('cx').setAttribute('x2',f*300);$('cx').setAttribute('opacity','.4');
@@ -513,11 +540,11 @@ function openRoom(it){
   const rs=['rwait','pre','restock'].includes(p.ph),t=p.t;
   if(it.mode==='raffle'&&S().raf.some(r=>r.key===dropKey(it,t))){toast('이미 응모했어요. 발표를 기다려 주세요');return}
   $('qBody').dataset.st='';Q={it,t,key:dropKey(it,t),phase:rs?'rs':'lobby',sz:L.length===1?L[0]:(D&&D.id===it.id?D.sz:null),early:0,block:0};
-  $('q').hidden=false;document.body.style.overflow='hidden';if(E.watch)E.watch(Q.key);drawQ();
+  $('q').hidden=false;document.body.style.overflow='hidden';if(E.watch)E.watch(Q.key);drawQ();arm();
 }
 async function closeRoom(){
   if(Q&&(Q.phase==='queue'||Q.phase==='verify')){await act('fcfsLeave');toast('대기열을 나와서 번호표가 취소됐어요')}
-  Q=null;$('q').hidden=true;if(E.watch)E.watch('');document.body.style.overflow=D?'hidden':'';renderView(true);if(D)drawDetail(true);
+  Q=null;$('q').hidden=true;if(E.watch)E.watch('');document.body.style.overflow=D?'hidden':'';renderView(true);if(D)drawDetail(true);disarm();
 }
 $('qx').onclick=closeRoom;
 const qhead=it=>`${art(it,'qart')}<div class="qname">${esc(it.n)}</div><div class="qsub">${it.mode==='raffle'?'추첨':kindOf(it)==='mid'?'선착순 · 20분 판매':'선착순'} · 한정 ${won(it.stock)}개 · 발매가 ${P(it.price)}</div>`;
@@ -638,13 +665,63 @@ function choiceHTML(it,tk,n){
     <div class="chs">${alt.map(a=>`<button data-sw="${a.z}"><span>${a.z==="ONE"?"":a.z+" "}사이즈로 바꾸기</span><small>약 ${a.c}%</small></button>`).join('')}
     ${S().fp>0&&!tk.fp?`<button data-fp><span>패스트패스 쓰기</span><small>앞 대기 절반 · ${S().fp}장</small></button>`:''}
     <button data-toraf><span>응모로 가기</span><small>번호표 포기</small></button><button data-stay><span>계속 기다리기</span><small>그대로</small></button></div></div>`}
-function burst(){const c=document.createElement('div');c.className='confetti';const cols=['#ff4d2e','#ffb347','#7ee2b0','#6fb7ff','#c9b7e8'];
+function burst(){const c=document.createElement('div');c.className='confetti';const cols=['#111111','#f4f4f4','#8a8a8a','#e5483a','#d9d9d9'];
   c.innerHTML=Array.from({length:48},(_,k)=>`<i style="left:${Math.random()*100}%;background:${cols[k%5]};animation-delay:${Math.random()*.4}s;animation-duration:${1.2+Math.random()}s"></i>`).join('');document.body.appendChild(c);setTimeout(()=>c.remove(),2600)}
+
+// ---------- 화면 테마 (자동 · 라이트 · 다크) ----------
+const theme=()=>{const t=localStorage.getItem('openrun-theme');return t==='light'||t==='dark'?t:'auto'};
+function setTheme(t){
+  if(t==='auto'){localStorage.removeItem('openrun-theme');delete document.documentElement.dataset.theme}else{localStorage.setItem('openrun-theme',t);document.documentElement.dataset.theme=t}
+  const ms=document.querySelectorAll('meta[name=theme-color]');
+  ms.forEach((m,i)=>{if(t==='auto'){m.setAttribute('media',`(prefers-color-scheme: ${i?'dark':'light'})`);m.content=i?'#0b0b0b':'#eeeeee'}else{m.removeAttribute('media');m.content=t==='dark'?'#0b0b0b':'#eeeeee'}});
+}
+
+// ---------- 뒤로가기: 휴대폰 뒤로 버튼·제스처와 화면 왼쪽 가장자리에서 밀기 ----------
+// 열린 층(모달 > 대기실 > 상세)을 위에서부터 닫고, 없으면 이전 탭으로. 브라우저 기록에는 항목을 하나만 걸어 둔다
+const TABS_BACK=[];let armed=false,skipPop=false;
+const canBack=()=>!$('modal').hidden||!$('q').hidden||!!D||TABS_BACK.length>0;
+function arm(){if(!armed&&canBack()){window.history.pushState({openrun:1},'');armed=true}}
+function disarm(){if(armed&&!canBack()){armed=false;skipPop=true;window.history.back()}}
+function backOnce(){
+  if(!$('modal').hidden){closeModal();return}
+  if(!$('q').hidden){closeRoom();return}
+  if(D){closeDetail();return}
+  const t=TABS_BACK.pop();if(t)go(t,true);
+}
+addEventListener('popstate',()=>{if(skipPop){skipPop=false;return}armed=false;backOnce();setTimeout(arm,0)});
+const goBack=()=>{if(armed)window.history.back();else backOnce()};
+const topLayer=()=>!$('modal').hidden?$('modalBody'):!$('q').hidden?$('q'):D?$('sheetBody'):$('main');
+(()=>{
+  const EDGE=30,hint=$('backhint');let g=null;
+  const reset=(el,ok)=>{el.classList.remove('dragging');el.classList.add('snap');hint.classList.add('snap');
+    hint.style.opacity='0';hint.style.transform='';
+    if(ok){el.style.transform='translateX(105%)';el.style.opacity='0';setTimeout(()=>{goBack();setTimeout(()=>{el.classList.remove('snap');el.style.transform='';el.style.opacity=''},40)},170)}
+    else{el.style.transform='';setTimeout(()=>{el.classList.remove('snap')},230)}
+    setTimeout(()=>hint.classList.remove('snap'),230)};
+  addEventListener('touchstart',e=>{g=null;if(e.touches.length!==1)return;const t=e.touches[0];
+    if(t.clientX>EDGE||!canBack())return;g={x:t.clientX,y:t.clientY,el:topLayer(),dx:0,on:false}},{passive:true});
+  addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+    if(!g.on){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;if(dx<=0||Math.abs(dx)<Math.abs(dy)*1.2){g=null;return}g.on=true;g.el.classList.add('dragging')}
+    e.preventDefault();g.dx=Math.max(0,dx);g.el.style.transform=`translateX(${g.dx}px)`;
+    hint.style.opacity=String(Math.min(1,g.dx/80));hint.style.transform=`translateX(${Math.min(g.dx*.7,64)}px)`},{passive:false});
+  addEventListener('touchend',()=>{if(!g)return;const x=g;g=null;if(x.on)reset(x.el,x.dx>80)});
+  addEventListener('touchcancel',()=>{if(!g)return;const x=g;g=null;if(x.on)reset(x.el,false)});
+  // 상세 시트: 맨 위에서 아래로 끌어내리면 닫힘
+  const sh=$('sheetBody');let v=null;
+  sh.addEventListener('touchstart',e=>{v=null;if(e.touches.length!==1||g)return;const t=e.touches[0];if(sh.scrollTop>0&&!e.target.closest('.stop'))return;v={y:t.clientY,x:t.clientX,dy:0,on:false}},{passive:true});
+  sh.addEventListener('touchmove',e=>{if(!v)return;const t=e.touches[0],dy=t.clientY-v.y,dx=t.clientX-v.x;
+    if(!v.on){if(Math.abs(dy)<8&&Math.abs(dx)<8)return;if(dy<=0||Math.abs(dy)<Math.abs(dx)*1.2||(sh.scrollTop>0&&!e.target.closest('.stop'))){v=null;return}v.on=true;sh.classList.add('dragging')}
+    e.preventDefault();v.dy=Math.max(0,dy);sh.style.transform=`translateY(${v.dy}px)`},{passive:false});
+  const vend=ok=>{const x=v;v=null;if(!x||!x.on)return;sh.classList.remove('dragging');sh.classList.add('snap');
+    if(ok&&x.dy>110){sh.style.transform='translateY(100%)';setTimeout(()=>{goBack();setTimeout(()=>{sh.classList.remove('snap');sh.style.transform=''},40)},170)}
+    else{sh.style.transform='';setTimeout(()=>sh.classList.remove('snap'),230)}};
+  sh.addEventListener('touchend',()=>vend(true));sh.addEventListener('touchcancel',()=>vend(false));
+})();
 
 // ---------- 모달 ----------
 let modalOnClose=null;
-function modal(html,setup,onClose){$('modalBody').onclick=null;$('modalBody').innerHTML=html;$('modal').hidden=false;modalOnClose=onClose||null;if(setup)setup($('modalBody'))}
-function closeModal(){$('modal').hidden=true;const f=modalOnClose;modalOnClose=null;if(f)f()}
+function modal(html,setup,onClose){$('modalBody').onclick=null;$('modalBody').innerHTML=html;$('modal').hidden=false;modalOnClose=onClose||null;if(setup)setup($('modalBody'));arm()}
+function closeModal(){$('modal').hidden=true;const f=modalOnClose;modalOnClose=null;if(f)f();disarm()}
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')||e.target.closest('[data-close]'))closeModal()});
 function confirmBox(title,body,ok,fn){modal(`<h3>${esc(title)}</h3><p class="muted">${esc(body)}</p><div class="acts"><button class="btn ghost" data-close>취소</button><button class="btn hot" id="cfOk">${esc(ok)}</button></div>`,m=>{m.querySelector('#cfOk').onclick=()=>{closeModal();fn()}})}
 // 추첨 결과: 한꺼번에 여러 개 나와도 하나씩 차례로 보여준다

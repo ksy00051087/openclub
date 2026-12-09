@@ -15,7 +15,7 @@ async function call(p,body,token){const r=await fetch(BASE+p,{method:body?'POST'
 const op=(token,o,args)=>call('/api/op',{op:o,args},token);
 
 test.before(async()=>{
-  srv=spawn(process.execPath,['server/server.js'],{env:{...process.env,PORT:String(PORT),DATA_DIR:DIR},stdio:'pipe'});
+  srv=spawn(process.execPath,['server/server.js'],{env:{...process.env,PORT:String(PORT),DATA_DIR:DIR,ADMIN_KEY:'test-admin-key-0123456789'},stdio:'pipe'});
   for(let i=0;i<50;i++){try{if((await fetch(BASE+'/api/hello')).ok)return}catch(e){}await sleep(100)}
   throw new Error('서버가 안 떠요');
 });
@@ -121,8 +121,25 @@ test('v0.7 API: 랜덤 박스·상시 판매·없는 급매', async()=>{
   const t=(await call('/api/join',{nick:'박스맨'})).j.token,{sizes,kindOf}=await import('../js/core.js');
   const b=await op(t,'boxOpen',{box:'basic'});assert.equal(b.status,200,JSON.stringify(b.j));
   assert.ok(['common','rare','epic','legend'].includes(b.j.result.grade));assert.equal(b.j.state.inv.length,1);assert.ok(b.j.state.coins<300000);
-  const it=IT.find(i=>kindOf(i)==='low'&&i.price<100000);
+  const it=IT.find(i=>kindOf(i)==='low'&&i.price<100000&&openAt(i,Date.now()+3000)<=Date.now());
   const r=await op(t,'retail',{id:it.id,sz:sizes(it)[0]});assert.equal(r.status,200,JSON.stringify(r.j));
   assert.equal((await op(t,'retail',{id:it.id,sz:sizes(it)[0]})).status,400);
   assert.equal((await op(t,'flashBuy',{key:'없는급매'})).status,400);
+});
+
+test('운영자 지급 API: 키 확인·포인트·물건·회수', async()=>{
+  const t=(await call('/api/join',{nick:'선물받기'})).j.token,{sizes}=await import('../js/core.js');
+  const K='test-admin-key-0123456789';
+  const adm=async(p,b,key=K)=>{const r=await fetch(BASE+p,{method:b?'POST':'GET',headers:{'content-type':'application/json','x-admin-key':key},body:b?JSON.stringify(b):undefined});return {status:r.status,j:await r.json()}};
+  assert.equal((await adm('/api/admin/users',null,'wrong-admin-key-0123456')).status,404);
+  assert.equal((await adm('/api/admin/users',null,'')).status,404);
+  assert.ok((await adm('/api/admin/users')).j.users.some(u=>u.nick==='선물받기'));
+  const it=IT.find(i=>i.cat==='kicks'),f=await adm('/api/admin/items?q='+encodeURIComponent(it.n));assert.ok(f.j.items.some(x=>x.id===it.id));
+  const g=await adm('/api/admin/grant',{nick:'선물받기',coins:1000000,id:it.id,n:2,x:1,msg:'시연 보상'});assert.equal(g.status,200,JSON.stringify(g.j));
+  assert.equal(g.j.coins,1300000);assert.equal(g.j.items.length,2);assert.ok(g.j.items.every(o=>o.x===1&&sizes(it).includes(o.sz)));
+  const st=(await call('/api/state',null,t)).j.state;assert.equal(st.coins,1300000);assert.equal(st.inv.length,2);assert.equal(st.log[0].kind,'bonus');assert.match(st.log[0].body,/시연 보상/);
+  const back=await adm('/api/admin/grant',{nick:'선물받기',coins:-99999999});assert.equal(back.j.coins,0);
+  assert.equal((await adm('/api/admin/grant',{nick:'선물받기',id:it.id,sz:'999'})).status,400);
+  assert.equal((await adm('/api/admin/grant',{nick:'없는사람',coins:1})).status,400);
+  assert.equal((await adm('/api/admin/grant',{nick:'선물받기'})).status,400);
 });

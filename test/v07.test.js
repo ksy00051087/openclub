@@ -19,7 +19,7 @@ test('카탈로그: 1000개 이상, id 중복 없음, 모든 그림이 올바른
 
 test('선착순 등급: hot/mid/low가 모두 있고 low는 줄 없이 정가', ()=>{
   const K=IT.filter(i=>i.mode==='wait').map(kindOf);for(const k of ['hot','mid','low'])assert.ok(K.includes(k),k);
-  const it=IT.find(i=>kindOf(i)==='low'&&i.price<100000),S=rich('정가'),now=Date.now(),sz=sizes(it)[0];
+  const now=Date.now(),it=IT.find(i=>kindOf(i)==='low'&&i.price<100000&&openAt(i,now)<=now),S=rich('정가'),sz=sizes(it)[0];
   assert.throws(()=>R.fcfsEnter(S,it.id,sz,now),/상시/);
   const r=R.retail(S,it.id,sz,now);assert.equal(r.price,it.price);assert.equal(S.inv.length,1);
   assert.throws(()=>R.retail(S,it.id,sz,now+1000),/이미/); // 회차당 1개

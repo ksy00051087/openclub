@@ -3,14 +3,14 @@
 // 게임 규칙은 브라우저와 같은 js/rules.js · js/core.js 를 그대로 쓴다. 서버가 상태의 주인이라 조작이 불가능하다.
 import http from 'node:http';
 import {readFile,stat,mkdir} from 'node:fs/promises';
-import {randomUUID,randomInt} from 'node:crypto';
+import {randomUUID,randomInt,timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import * as R from '../js/rules.js';
 import {makeVapid,sendPush} from './push.js';
 import {cloud} from './cloud.js';
-import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks,nextMain} from '../js/core.js';
+import {IT,BY,hs,mkt,worth,openAt,dropKey,lastOpen,restocks,nextMain,sizes} from '../js/core.js';
 R.setRng(()=>randomInt(1e9)/1e9);
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -238,6 +238,21 @@ async function body(req){let s='';for await(const c of req){s+=c;if(s.length>2e4
 function auth(req,url){const h=req.headers.authorization||'',t=h.startsWith('Bearer ')?h.slice(7):url.searchParams.get('token');
   if(!t)return null;const row=q.byToken.get(t);return row?load(row):null}
 
+// 운영자: 환경변수 ADMIN_KEY(16자 이상)가 있을 때만. 요청 헤더 x-admin-key로 확인, 틀리면 없는 API처럼 404
+const ADMIN=Buffer.from(process.env.ADMIN_KEY||'');
+function isAdmin(req){const k=Buffer.from(String(req.headers['x-admin-key']||''));return ADMIN.length>=16&&k.length===ADMIN.length&&timingSafeEqual(k,ADMIN)}
+async function admin(req,res,url,p,now){
+  if(p==='/api/admin/users')return json(res,200,{users:[...users.values()].map(u=>({nick:u.nick,coins:u.S.coins,worth:worth(u.S,now),items:u.S.inv.length})).sort((a,b)=>b.worth-a.worth)});
+  if(p==='/api/admin/items'){const s=String(url.searchParams.get('q')||'').toLowerCase().replace(/\s+/g,'');if(!s)throw new R.GameError('q에 검색어를 넣어 주세요');
+    return json(res,200,{items:IT.filter(it=>(it.n+it.id).toLowerCase().replace(/\s+/g,'').includes(s)).slice(0,30).map(it=>({id:it.id,n:it.n,price:it.price,sizes:sizes(it)}))})}
+  if(p==='/api/admin/grant'&&req.method==='POST'){const a=await body(req),U=userByNick(a.nick);if(!U)throw new R.GameError('없는 플레이어예요');
+    const r=R.grant(U.S,a,now);prog(U,now);persist(U);toUser(U.id,'state',U.S);
+    push(U.id,{title:'🎁 '+r.title,body:r.body,id:r.items[0]?.id,tag:'grant'});
+    console.log(`[운영자 지급] ${U.nick}: ${r.body}`);
+    return json(res,200,{nick:U.nick,coins:U.S.coins,gave:r.body,items:r.items.map(o=>({u:o.u,id:o.id,sz:o.sz,x:o.x||0}))})}
+  return json(res,404,{error:'없는 API'});
+}
+
 async function api(req,res,url){
   const p=url.pathname,now=Date.now();
   if(p==='/api/hello')return json(res,200,{app:'openrun',v:VERSION,now,online:clients.size,players:users.size,backup:CL?CL.status():null});
@@ -248,6 +263,7 @@ async function api(req,res,url){
     q.insert.run(id,token,nick,JSON.stringify(S),now,now);users.set(id,{id,nick,S});
     return json(res,200,{token,state:S});
   }
+  if(p.startsWith('/api/admin/'))return isAdmin(req)?admin(req,res,url,p,now):json(res,404,{error:'없는 API'});
   if(p==='/api/push/key')return json(res,200,{key:vapid.pub});
   if(p==='/api/hall')return json(res,200,{hall:hallGet()});
   if(p==='/api/feed')return json(res,200,{feed:feedMem});

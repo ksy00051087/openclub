@@ -19,6 +19,9 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
+      # 운영자 지급 API 비밀 키 (16자 이상, 대시보드에서 직접 입력)
+      - key: ADMIN_KEY
+        sync: false
     # disk:
     #   name: data
     #   mountPath: /var/data

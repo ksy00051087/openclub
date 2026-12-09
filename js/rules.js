@@ -215,6 +215,23 @@ export function sell(S,u,now){
 }
 export {worth};
 
+// ---------- 운영자 지급 (서버 /api/admin/grant 전용) ----------
+// a = {coins, id, sz, n, x, msg, title}. coins가 음수면 회수(0P 아래로는 안 내려감). sz를 안 주면 사이즈 랜덤
+export function grant(S,a,now){
+  let coins=0;const items=[];
+  if(a.coins!=null&&a.coins!==''){const c=Math.round(+a.coins);if(!Number.isFinite(c)||Math.abs(c)>1e10)fail('포인트 값이 이상해요');coins=Math.max(c,-S.coins);S.coins+=coins}
+  if(a.id){const it=itemOf(a.id),L=sizes(it),n=Math.round(+(a.n??1));if(!(n>=1&&n<=20))fail('개수는 1~20개예요');
+    if(a.sz!=null&&a.sz!==''&&!L.includes(String(a.sz)))fail(`사이즈는 ${L.join(', ')} 중 하나예요`);
+    for(let i=0;i<n;i++){const sz=a.sz!=null&&a.sz!==''?String(a.sz):L[Math.floor(RNG()*L.length)];
+      const o=addInv(S,{u:++S.seq,id:it.id,sz,s:1+Math.floor(RNG()*it.stock),...(a.x?{x:1}:{}),paid:0,t:now,via:'운영자'});o.paid=valOf(o,now);items.push(o)}}
+  if(!coins&&!items.length)fail('지급할 포인트나 물건이 없어요');
+  const parts=[];if(coins)parts.push(`${coins>0?'+':''}${won(coins)}P`);
+  if(items.length)parts.push(`${BY[items[0].id].n}${a.x?' ✦':''}${items.length>1?` ×${items.length}`:` (${items[0].sz})`}`);
+  const title=String(a.title||'운영자 지급').slice(0,30),body=(a.msg?String(a.msg).slice(0,80)+' · ':'')+parts.join(' · ');
+  note(S,'bonus',title,body,items[0]?.id||null,now);
+  return {coins,items,title,body};
+}
+
 // 등급: 총자산 기준
 export const TIERS=[[0,'새벽 줄서기 입문','#9a9c9e'],[500000,'번호표 수집가','#b5793d'],[1500000,'오픈런 단골','#3a8ad8'],[5000000,'리셀 고수','#7a4cc2'],[20000000,'한정판 큰손','#e5383b'],[100000000,'전설의 오픈러너','#d9a400']];
 export const tierOf=w=>{let r=TIERS[0];for(const t of TIERS)if(w>=t[0])r=t;return r};

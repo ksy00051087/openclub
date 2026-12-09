@@ -142,4 +142,7 @@ test('운영자 지급 API: 키 확인·포인트·물건·회수', async()=>{
   assert.equal((await adm('/api/admin/grant',{nick:'선물받기',id:it.id,sz:'999'})).status,400);
   assert.equal((await adm('/api/admin/grant',{nick:'없는사람',coins:1})).status,400);
   assert.equal((await adm('/api/admin/grant',{nick:'선물받기'})).status,400);
+  const us=await adm('/api/admin/user?nick='+encodeURIComponent('선물받기'));assert.equal(us.j.state.coins,0);assert.equal(us.j.state.inv.length,2);
+  await op(t,'sell',{u:999999});const er=await adm('/api/admin/errors');assert.ok(er.j.errors.some(x=>x.nick==='선물받기'&&x.what.startsWith('sell')));
+  assert.equal((await adm('/api/admin/errors',null,'wrong-admin-key-0123456')).status,404);
 });

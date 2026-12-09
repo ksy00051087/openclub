@@ -238,10 +238,15 @@ async function body(req){let s='';for await(const c of req){s+=c;if(s.length>2e4
 function auth(req,url){const h=req.headers.authorization||'',t=h.startsWith('Bearer ')?h.slice(7):url.searchParams.get('token');
   if(!t)return null;const row=q.byToken.get(t);return row?load(row):null}
 
+// 최근 실패한 요청 50개 (운영자 진단용, 메모리만)
+const errLog=[];function logErr(nick,what,code,msg){errLog.unshift({t:new Date().toISOString(),nick,what,code,msg});if(errLog.length>50)errLog.length=50}
 // 운영자: 환경변수 ADMIN_KEY(16자 이상)가 있을 때만. 요청 헤더 x-admin-key로 확인, 틀리면 없는 API처럼 404
 const ADMIN=Buffer.from(process.env.ADMIN_KEY||'');
 function isAdmin(req){const k=Buffer.from(String(req.headers['x-admin-key']||''));return ADMIN.length>=16&&k.length===ADMIN.length&&timingSafeEqual(k,ADMIN)}
 async function admin(req,res,url,p,now){
+  if(p==='/api/admin/user'){const U=userByNick(url.searchParams.get('nick'));if(!U)throw new R.GameError('없는 플레이어예요');
+    return json(res,200,{nick:U.nick,online:clients.has(U.id),worth:worth(U.S,now),state:U.S})}
+  if(p==='/api/admin/errors')return json(res,200,{errors:errLog});
   if(p==='/api/admin/users')return json(res,200,{users:[...users.values()].map(u=>({nick:u.nick,coins:u.S.coins,worth:worth(u.S,now),items:u.S.inv.length})).sort((a,b)=>b.worth-a.worth)});
   if(p==='/api/admin/items'){const s=String(url.searchParams.get('q')||'').toLowerCase().replace(/\s+/g,'');if(!s)throw new R.GameError('q에 검색어를 넣어 주세요');
     return json(res,200,{items:IT.filter(it=>(it.n+it.id).toLowerCase().replace(/\s+/g,'').includes(s)).slice(0,30).map(it=>({id:it.id,n:it.n,price:it.price,sizes:sizes(it)}))})}
@@ -286,7 +291,7 @@ async function api(req,res,url){
     for(const P of users.values()){if(P.id===u.id)continue;const m=P.S.inv.filter(o=>o.id===id);if(m.length)L.push({nick:P.nick,n:m.length,sz:[...new Set(m.map(o=>o.sz))]})}
     return json(res,200,{owners:L.slice(0,30)})}
   if(p==='/api/state'){if(R.daily(u.S,now)|prog(u,now).length||!u.S.season)persist(u);return json(res,200,{state:u.S,now})}
-  if(p==='/api/op'&&req.method==='POST'){const a=await body(req);const result=op(u,a.op,a.args||{});
+  if(p==='/api/op'&&req.method==='POST'){const a=await body(req);let result;try{result=op(u,a.op,a.args||{})}catch(e){logErr(u.nick,a.op+' '+JSON.stringify(a.args||{}).slice(0,200),e instanceof R.GameError?400:500,String(e&&e.stack||e).slice(0,600));throw e}
     // 다른 탭(같은 계정)에도 상태 반영
     toUser(u.id,'state',u.S);return json(res,200,{result:result===undefined?null:result,state:u.S})}
   if(p==='/api/room'&&req.method==='POST'){const a=await body(req);watching.set(u.id,{key:String(a.key||'').slice(0,80),t:now});return json(res,200,{ok:1})}
@@ -322,6 +327,6 @@ http.createServer(async(req,res)=>{
     return await file(req,res,url);
   }catch(e){
     if(e instanceof R.GameError||e instanceof SyntaxError)return json(res,400,{error:e.message});
-    console.error(e);json(res,500,{error:'서버 오류'});
+    console.error(e);logErr('',req.method+' '+url.pathname,500,String(e&&e.stack||e).slice(0,600));json(res,500,{error:'서버 오류'});
   }
 }).listen(PORT,()=>console.log(`오픈런 클럽 서버 http://localhost:${PORT}  (사용자 ${users.size}명, 데이터 ${DATA})`));

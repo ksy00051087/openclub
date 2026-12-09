@@ -75,7 +75,7 @@ demo.html             발표용 아이폰 프레임 (index.html을 iframe)
 - 서버: `Dockerfile` 또는 `render.yaml`(Render 무료 — 디스크 없음, 재배포 시 데이터 초기화). 배포 후 `config.js`에 주소를 넣으면 GitHub Pages 화면도 서버에 붙는다
 - 데이터 유지: `server/cloud.js`가 SQLite 변경을 Supabase `openrun_kv`(k text PK, v jsonb) 테이블로 2초마다 복사, 시작할 때 디스크가 비어 있으면 복원. 환경변수 `SUPABASE_URL`, `SUPABASE_KEY`(비밀 키, 서버에만). 없으면 백업 없이 동작. 표를 만든 뒤 `grant select, insert, update, delete on table public.openrun_kv to service_role;` 필요(없으면 403 42501). `/api/hello`의 `backup.fails`로 확인
 - 운영자 지급: 환경변수 `ADMIN_KEY`(16자 이상)가 있을 때만 `/api/admin/*`가 열린다. 헤더 `x-admin-key`가 틀리면 404
-  - `GET /api/admin/users` 유저 목록 · `GET /api/admin/items?q=이름` 품목 id 찾기
+  - `GET /api/admin/users` 유저 목록 · `GET /api/admin/items?q=이름` 품목 id 찾기 · `GET /api/admin/user?nick=` 상태 전체 · `GET /api/admin/errors` 최근 실패 요청 50개(메모리, 재시작 시 사라짐)
   - `POST /api/admin/grant` `{nick, coins?, id?, sz?, n?(1~20), x?(스페셜), msg?, title?}` → 메모리 상태를 바로 고치고 저장·SSE·푸시. coins 음수 = 회수(0P까지). 규칙은 `R.grant`
   - DB(SQLite·Supabase)를 SQL로 직접 고치면 안 됨: 서버가 메모리 상태로 덮어쓴다
 - 계정 만들기·로그인·키 입력은 사용자가 직접

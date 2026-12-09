@@ -115,3 +115,14 @@ test('회차 휴식: mid·low는 회차의 약 30%를 쉬고, 쉬는 회차로�
   while(!rests(lo,offs(lo)+Math.floor((t-offs(lo))/CY)*CY))t+=CY;
   assert.equal(phaseOf(lo,t).ph,'soon');assert.throws(()=>R.retail(S,lo.id,sizes(lo)[0],t),/쉬어요/);
 });
+
+test('실제 플레이어 10명이 같은 회차에 줄 서면 절반(5명)만 산다', ()=>{
+  const it=IT.find(i=>kindOf(i)==='hot'&&i.price<300000),t=openAt(it,Date.now()-CY),sz=sizes(it)[0];
+  const P=Array.from({length:10},(_,i)=>rich('실제'+i)),real={n:0,won:0,szWon:0};
+  const tks=P.map((S,i)=>{const tk=R.fcfsEnter(S,it.id,sz,t+400+i*150,{realAhead:i});real.n++;if(real.n>=2)for(const Q of P.slice(0,i+1))R.markMulti(Q.tk);return tk});
+  assert.ok(tks.every(tk=>tk.multi&&tk.left>=1),'모두 경쟁 회차 표시');
+  let ok=0;for(const S of P){const r=R.fcfsPay(S,S.tk.front+300,{real});if(r.ok){ok++;real.won++;real.szWon++}else assert.match(r.why,/먼저 사 갔어요/)}
+  assert.equal(ok,5);
+  // 혼자면 예전 규칙(가상 경쟁) 그대로
+  const solo=rich('혼자'),tk=R.fcfsEnter(solo,it.id,sz,t+400,{});assert.ok(!tk.multi);
+});

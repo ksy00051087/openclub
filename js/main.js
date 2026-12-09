@@ -821,7 +821,7 @@ async function boot(){
   const srv=off?null:await pickServer();
   if(srv){try{E=new RemoteEngine(srv);const st=await E.init();if(!st){E.needJoin=true;E.state={nick:'',coins:300000,inv:[],raf:[],log:[],dex:{},prac:{},st:{drops:0,wins:0,raffles:0,rwins:0,sold:0,profit:0,best:0}}}}catch(e){console.warn(e);E=null}}
   if(!E){E=new LocalEngine();await E.init()}
-  E.on((type,data)=>{if(type==='state'){renderHeader();if(cur==='my'||cur==='home')renderView()}if(type==='results')queueResults(data);if(type==='feed'&&sec>1&&data.me==null)rollTicker();if(type==='conn')renderHeader();if(type==='rooms'&&Q)drawQ();
+  E.on((type,data)=>{if(type==='state'){const t=S().tk;if(Q&&Q.tk&&t&&t.multi&&!Q.tk.multi&&t.key===Q.tk.key&&t.at===Q.tk.at)Object.assign(Q.tk,{multi:1,left:t.left,stock:t.stock});renderHeader();if(cur==='my'||cur==='home')renderView()}if(type==='results')queueResults(data);if(type==='feed'&&sec>1&&data.me==null)rollTicker();if(type==='conn')renderHeader();if(type==='rooms'&&Q)drawQ();
     if(type==='trades'&&cur==='my')renderMy();
     if(type==='tradeNew')toast(`🔁 ${data.from}님이 교환을 제안했어요 · MY › 교환`);
     if(type==='tradeDone')toast(data.st==='done'?`🔁 ${data.to}님이 교환을 수락했어요!`:data.st==='declined'?`${data.to}님이 교환을 거절했어요`:data.st==='failed'?'물건이 바뀌어 교환이 무산됐어요':'교환 제안이 끝났어요');

@@ -88,20 +88,33 @@ export function fcfsBoost(S,now){
 }
 // 차례가 오면 남은 재고가 일정 속도로 줄어든다. 결제 버튼을 누른 순간 남아 있으면 성공
 export const tkLeft=(tk,now)=>now<tk.front?Math.max(0,tk.left):Math.max(0,tk.left-tk.drain*(now-tk.front)/1000);
-export function fcfsPay(S,now){const tk=S.tk,r=payInner(S,now),st=S.st;
+// 같은 회차에 실제 플레이어가 2명 이상이면 결과는 사람끼리 정한다: 들어온 실제 플레이어의 절반(올림)까지, 먼저 결제한 순서로 성공
+export const REAL_SHARE=0.5;
+export const realQuota=n=>Math.max(1,Math.ceil(n*REAL_SHARE));
+// 실제 플레이어 경쟁 회차가 된 번호표: 가상 재고 때문에 미리 끝나지 않게 결제 시간 동안 버틸 재고를 둔다
+export function markMulti(tk){if(!tk||tk.done||tk.multi||tk.prac)return false;tk.multi=1;
+  tk.left=Math.max(tk.left,Math.ceil(1+tk.drain*PAYWIN/1000));tk.stock=Math.max(tk.stock,tk.left);return true}
+// ctx.real = {n: 이 회차에 들어온 실제 플레이어 수, won: 그중 이미 산 수, szWon: 이 사이즈를 이미 산 실제 플레이어 수}
+export function fcfsPay(S,now,ctx={}){const tk=S.tk,r=payInner(S,now,ctx.real),st=S.st;
   if(r.ok){st.failRun=0;bump(S,'wins',now);S.got[tk.key]=now}
   else{st.fails=(st.fails||0)+1;st.failRun=(st.failRun||0)+1;st.maxFail=Math.max(st.maxFail||0,st.failRun);
     // 품절로 실패하면 이 회차 취소분 알림이 자동으로 켜진다
     if(tk&&!tk.ir&&restocks(BY[tk.id],tk.t).length){S.rw=S.rw||{};S.rw[tk.key]=now;r.rw=1}}
   return r;
 }
-function payInner(S,now){
+function payInner(S,now,real){
   const tk=S.tk;if(!tk||tk.done)fail('진행 중인 대기열이 없어요');
   if(now<tk.front-300)fail('아직 차례가 아니에요');
   const it=BY[tk.id];tk.done=true;
-  if(tk.left<=0)return {ok:false,why:`앞에서 남은 재고가 모두 팔렸어요`};
-  if(now>tk.front+PAYWIN)return {ok:false,why:'결제 시간 15초가 지나 다음 사람에게 넘어갔어요'};
-  const left=tkLeft(tk,now);if(left<1)return {ok:false,why:'결제하는 사이 마지막 재고가 나갔어요'};
+  const multi=!tk.prac&&real&&real.n>=2;
+  if(multi){
+    if(now>tk.front+PAYWIN)return {ok:false,why:'결제 시간 15초가 지나 다음 사람에게 넘어갔어요'};
+    if(real.won>=realQuota(real.n)||(real.szWon||0)>=tk.full)return {ok:false,why:'같이 줄 선 플레이어들이 먼저 사 갔어요'};
+  }else{
+    if(tk.left<=0)return {ok:false,why:`앞에서 남은 재고가 모두 팔렸어요`};
+    if(now>tk.front+PAYWIN)return {ok:false,why:'결제 시간 15초가 지나 다음 사람에게 넘어갔어요'};
+  }
+  const left=multi?Math.max(1,tkLeft(tk,now)):tkLeft(tk,now);if(left<1)return {ok:false,why:'결제하는 사이 마지막 재고가 나갔어요'};
   if(S.coins<it.price)return {ok:false,why:'포인트가 부족해 결제가 실패했어요'};
   S.coins-=it.price;const serial=Math.max(1,Math.round((tk.full||tk.stock)-left+1));
   const o=gain(S,{u:++S.seq,id:it.id,sz:tk.sz,s:serial,paid:it.price,t:now,via:tk.prac?'연습':tk.ir?'이로치 선착순':'선착순'},SP_DROP,now,!!tk.ir);S.st.wins++;

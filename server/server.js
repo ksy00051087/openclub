@@ -16,7 +16,7 @@ R.setRng(()=>randomInt(1e9)/1e9);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=+process.env.PORT||8787;
 const DATA=path.resolve(process.env.DATA_DIR||path.join(ROOT,'data'));
-const VERSION='0.9.2';
+const VERSION='0.9.3';
 await mkdir(DATA,{recursive:true});
 
 // ---------- 저장소 ----------
@@ -126,9 +126,14 @@ function op(u,name,a={}){
       const ctx={realAhead:before.length,minPos:before.reduce((m,x)=>Math.max(m,x.pos||0),0),realWon:d.w};
       r=R.fcfsEnter(S,a.id,a.sz,now,ctx,!!a.ir);
       if(r!==pre&&!d.e.some(x=>x.u===u.id)){d.e.push({u:u.id,at:now,pos:r.pos});dropSave(k0)}
+      // 회차 전체(모든 사이즈)에 들어온 실제 플레이어
+      if(r!==pre){const ka=`${r.key}|all`,da=dropOf(ka);if(!da.e.some(x=>x.u===u.id)){da.e.push({u:u.id,at:now});dropSave(ka)}
+        if(da.e.length>=2)for(const x of da.e){const v=x.u===u.id?u:users.get(x.u);
+          if(v&&v.S.tk&&v.S.tk.key===r.key&&R.markMulti(v.S.tk)&&v!==u){persist(v);toUser(v.id,'state',v.S)}}}
       break}
-    case 'fcfsPay':{const tk=S.tk;r=R.fcfsPay(S,now);
-      if(r.ok&&tk){const k0=`${tk.key}|${tk.sz}`,d=dropOf(k0);d.w++;dropSave(k0);
+    case 'fcfsPay':{const tk=S.tk,da=tk?dropOf(`${tk.key}|all`):null,ds=tk?dropOf(`${tk.key}|${tk.sz}`):null;
+      r=R.fcfsPay(S,now,tk?{real:{n:da.e.length,won:da.w,szWon:ds.w}}:{});
+      if(r.ok&&tk){const k0=`${tk.key}|${tk.sz}`,d=dropOf(k0);d.w++;dropSave(k0);da.w++;dropSave(`${tk.key}|all`);
         pushFeed({nick:u.nick,kind:'win',id:tk.id,serial:r.serial,x:r.x,prac:tk.prac?1:0})}
       break}
     case 'fcfsLeave':r=R.fcfsLeave(S);break;

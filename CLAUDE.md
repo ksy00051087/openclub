@@ -3,12 +3,12 @@
 한정판 오픈런·웨이팅·추첨을 가상으로 체험하고, 얻은 물건을 리셀해서 더 비싼 물건을 노리는 웹 게임.
 SSAFY 사이드프로젝트 그룹 12월 자체 앱 후보. 12/9(수) 아이디어 발표·투표용 시연이 1차 목표. 팀 시연용 목업.
 
-## 현재 상태 (v0.9.1, 서버 + 멀티플레이, 모바일 전용)
+## 현재 상태 (v0.9.2, 서버 + 멀티플레이, 모바일 전용)
 빌드 없는 ES 모듈. 브라우저와 Node 서버가 같은 규칙 코드(`js/core.js`, `js/rules.js`)를 쓴다.
 
 ```
 index.html            앱 화면 뼈대 (탭: 홈 / 발매 / 리셀 / 박스 / 랭킹 / MY)
-css/app.css           스타일 D '메인 + 티켓': 흰 바탕·옅은 회색 카드, 선셋 피치: 홈 메인 드롭은 오렌지→로즈 그라데이션(`.hero2`·`--hero-bg`, 헤더·접힌 띠 단색은 `--red`, 맨 위에서 헤더도 같은 색 `body.red`, 내려가면 헤더 밑 띠 `#mini`)· 빨강(`--sig`)은 취소분·LIVE 점에만, 금색 = 이로치, 짙은 적갈색 그라데이션 카드(`--deep-bg`)는 박스·랭킹·MY 머리. 홈 티켓 레일 `.tk`(취소분·진행 중 선착순), 탭바 미끄러지는 알약(`--ti`). Pretendard + JetBrains Mono(숫자·라벨). 라이트(기본)/다크/자동(MY › 설정 › 화면, localStorage `openrun-theme`). 모바일 전용(최대 520px). 시안 원본 `mockups/ui-v09.html`
+css/app.css           스타일 D '메인 + 티켓': 흰 바탕·옅은 회색 카드, 홈 메인 드롭은 D 시안 빨강 단색(`.hero2`·`--red`, 헤더·접힌 띠도 `--red`, 맨 위에서 헤더도 같은 색 `body.red`, 내려가면 헤더 밑 띠 `#mini`)· 빨강(`--sig`)은 취소분·LIVE 점에만, 금색 = 이로치, 박스·랭킹·MY 머리 카드(`.dhead`)는 다른 카드와 같은 옅은 회색. 홈 티켓 레일 `.tk`(취소분·진행 중 선착순), 탭바 미끄러지는 알약(`--ti`). Pretendard + JetBrains Mono(숫자·라벨). 라이트(기본)/다크/자동(MY › 설정 › 화면, localStorage `openrun-theme`). 모바일 전용(최대 520px). 시안 원본 `mockups/ui-v09.html`
 js/main.js            화면(UI). 뷰는 morph()로 바뀐 부분만 고친다 (통째로 innerHTML 갈면 클릭이 씹힘)
 js/engine.js          LocalEngine(오프라인, localStorage `openrun-v2`) / RemoteEngine(서버, fetch+SSE)
 js/rules.js           게임 규칙: 출석, 연습 드롭, 선착순 입장·결제, 추첨 응모·정산, 리셀 구매·판매
